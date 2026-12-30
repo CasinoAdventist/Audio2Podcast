@@ -133,3 +133,48 @@ button:hover {
 #progressError[hidden] {
     display: none;
 }
+
+/* Authentications checklist */
+#authSection {
+    background: #fff;
+    padding: 10px 20px 14px;
+    margin-bottom: 20px;
+    border-radius: 5px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+}
+
+#authSection h2 {
+    margin: 8px 0;
+}
+
+.auth-row {
+    margin: 6px 0;
+    font-size: 1.1em;
+}
+
+.auth-name {
+    display: inline-block;
+    width: 5em;
+    font-weight: bold;
+}
+
+.auth-mark.ok {
+    color: #2e9e2e;
+    font-size: 1.3em;
+    font-weight: bold;
+}
+
+.auth-mark.bad {
+    color: #d9534f;
+    font-size: 1.3em;
+    font-weight: bold;
+}
+
+.auth-message {
+    margin: 2px 0 8px 5em;
+    color: #a94442;
+}
+
+.auth-message[hidden] {
+    display: none;
+}

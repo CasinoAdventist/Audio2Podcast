@@ -9,15 +9,43 @@
 <body>
     <h1>Upload Audio Recording</h1>
     <div id="authSection">
-        <h2>Authenticate with Google</h2>
-        <a href="/api/auth/google">Authenticate</a>
-        <span id="authStatus" style="color: green; font-size: 1.4em; margin-left: 0.3em;" title="Authentication complete" hidden>&#10003;</span>
+        <h2>Authentications</h2>
+        <div class="auth-row">
+            <span class="auth-name">Google</span>
+            <span id="googleMark" class="auth-mark">checking...</span>
+            <a href="/api/auth/google" id="googleLink" hidden>Authenticate</a>
+        </div>
+        <div id="googleMessage" class="auth-message" hidden>Not signed in to Google yet, or the sign-in has expired. Click Authenticate and sign in with the Casino Google account.</div>
+        <div class="auth-row">
+            <span class="auth-name">GitHub</span>
+            <span id="githubMark" class="auth-mark">checking...</span>
+        </div>
+        <div id="githubMessage" class="auth-message" hidden></div>
     </div>
     <script>
+        function setMark(id, ok) {
+            const el = document.getElementById(id);
+            el.textContent = ok ? '\u2713' : '\u2717';
+            el.className = 'auth-mark ' + (ok ? 'ok' : 'bad');
+            el.title = ok ? 'Ready' : 'Not ready';
+        }
         fetch('/api/auth/status')
             .then(r => r.json())
-            .then(d => { document.getElementById('authStatus').hidden = !d.authenticated; })
-            .catch(() => {});
+            .then(d => {
+                setMark('googleMark', d.authenticated);
+                document.getElementById('googleLink').hidden = d.authenticated;
+                document.getElementById('googleMessage').hidden = d.authenticated;
+            })
+            .catch(() => setMark('googleMark', false));
+        fetch('/api/auth/github-status')
+            .then(r => r.json())
+            .then(d => {
+                setMark('githubMark', d.ok);
+                const msg = document.getElementById('githubMessage');
+                msg.textContent = d.message || '';
+                msg.hidden = d.ok;
+            })
+            .catch(() => setMark('githubMark', false));
     </script>
 
     <form id="uploadForm" action="/api/files/upload" method="POST" enctype="multipart/form-data">
