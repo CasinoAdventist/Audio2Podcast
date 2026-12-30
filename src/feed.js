@@ -9,6 +9,14 @@ const { JSDOM } = jsdom;
 const pretty = require("pretty");
 
 /**
+ * Serialises the feed as tidy XML, restoring the <?xml ...?> declaration that JSDOM drops.
+ */
+function serializeFeed(dom) {
+    const xml = pretty(dom.serialize());
+    return xml.startsWith('<?xml') ? xml : '<?xml version="1.0" encoding="UTF-8"?>\n' + xml;
+}
+
+/**
  * Represents a feed of episodes.
  */
 class Feed {
@@ -33,7 +41,7 @@ class Feed {
         try {
             const feed = await JSDOM.fromFile(this.path);
             episode.appendToDom(feed);
-            await writeFile(this.path, pretty(feed.serialize()));
+            await writeFile(this.path, serializeFeed(feed));
         } catch (error) {
             console.error(error);
         }
@@ -101,7 +109,7 @@ class Feed {
         if (!found) {
             throw new Error(`Episode with GUID ${guid} not found.`);
         }
-        await writeFile(this.path, pretty(feed.serialize()));
+        await writeFile(this.path, serializeFeed(feed));
     }
 
     /**
@@ -117,7 +125,7 @@ class Feed {
             throw new Error(`Episode with GUID ${guid} not found.`);
         }
         target.remove();
-        await writeFile(this.path, pretty(feed.serialize()));
+        await writeFile(this.path, serializeFeed(feed));
     }
 }
 

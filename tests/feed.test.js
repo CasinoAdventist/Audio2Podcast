@@ -158,3 +158,11 @@ describe('Feed.deleteEpisode', () => {
         await expect(feed.deleteEpisode('nope')).rejects.toThrow(/not found/);
     });
 });
+
+describe('Feed saves a valid XML declaration', () => {
+    test('writes <?xml ...?> on the first line after a change', async () => {
+        const tmpPath = makeTempFeed();
+        await Feed.fromFile(tmpPath).updateEpisode('abc123-guid-1', { title: 'New' });
+        expect(fs.readFileSync(tmpPath, 'utf8').startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+    });
+});

@@ -44,7 +44,14 @@ class Episode {
         const minutes = absTimezone % 60;
         const timezoneString = `${timezoneSign}${leftPad(hours, 2, '0')}${leftPad(minutes, 2, '0')}`;
         const dayOfWeek = DAYSOFWEEK[this.pubDate.getDay()];
-        return `${dayOfWeek}, ${day} ${MONTHS[month]} ${year} 11:00:00 ${timezoneString}`;
+        // Episodes are dated 11:00 on the day, but never in the future: podcast apps hide
+        // episodes whose publish time has not arrived yet.
+        const elevenAm = new Date(this.pubDate);
+        elevenAm.setHours(11, 0, 0, 0);
+        const time = elevenAm > new Date()
+            ? `${leftPad(this.pubDate.getHours(), 2, '0')}:${leftPad(this.pubDate.getMinutes(), 2, '0')}:${leftPad(this.pubDate.getSeconds(), 2, '0')}`
+            : '11:00:00';
+        return `${dayOfWeek}, ${day} ${MONTHS[month]} ${year} ${time} ${timezoneString}`;
     }
 
     /**

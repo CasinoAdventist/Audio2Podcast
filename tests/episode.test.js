@@ -38,8 +38,22 @@ describe('Episode constructor', () => {
 describe('Episode.convertPubDateToString', () => {
     test('returns date string with 11:00:00 time', () => {
         const ep = new Episode('T', 'D', 'u', 0, 0);
+        ep.pubDate = new Date('2025-06-15T12:00:00');
         const str = ep.convertPubDateToString();
         expect(str).toContain('11:00:00');
+    });
+
+    test('never dates an episode in the future', () => {
+        const ep = new Episode('T', 'D', 'u', 0, 0);
+        ep.pubDate = new Date();
+        ep.pubDate.setHours(8, 30, 15, 0);
+        const str = ep.convertPubDateToString();
+        const realNow = new Date();
+        if (realNow.getHours() < 11) {
+            expect(str).toContain('08:30:15');
+        } else {
+            expect(str).toContain('11:00:00');
+        }
     });
 
     test('includes year from pubDate', () => {
