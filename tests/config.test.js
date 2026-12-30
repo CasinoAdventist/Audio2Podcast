@@ -22,7 +22,9 @@ test('gives sensible defaults when nothing is saved', () => {
     expect(c.feedBranch).toBe('main');
     expect(c.google.redirectUri).toBe(config.DEFAULT_REDIRECT);
     expect(c.google.token).toBeNull();
-    expect(c.driveFolderId).toBe(require('../config/defaults.json').driveFolderId);
+    expect(c.driveFolderId).toBe('');
+    expect(c.google.clientId).toBe('');
+    expect(c.github.username).toBe('');
 });
 
 test('moves the old separate files into settings.json and removes them', () => {
