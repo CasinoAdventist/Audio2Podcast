@@ -10,6 +10,8 @@
 const fs = require('fs');
 const path = require('path');
 
+// The Casino recordings folder in Google Drive, used until a different one is set on the Settings page.
+const DEFAULT_DRIVE_FOLDER_ID = '1vKpgtToyNjGj6pD8hH04NF3fFlV21JHZ';
 const DEFAULT_REDIRECT = 'http://localhost:3000/api/auth/google/callback';
 
 const configDir = () => process.env.A2P_CONFIG_DIR || path.join(__dirname, '../config');
@@ -26,7 +28,7 @@ function defaults() {
         feedRepo: '',
         feedBranch: 'main',
         utcOffset: '+10:00',
-        driveFolderId: '',
+        driveFolderId: DEFAULT_DRIVE_FOLDER_ID,
         google: {clientId: '', clientSecret: '', redirectUri: DEFAULT_REDIRECT, token: null},
         github: {username: '', token: ''}
     };
@@ -44,7 +46,7 @@ function normalize(raw) {
         feedRepo: str(r.feedRepo),
         feedBranch: str(r.feedBranch) || d.feedBranch,
         utcOffset: str(r.utcOffset) || d.utcOffset,
-        driveFolderId: str(r.driveFolderId),
+        driveFolderId: str(r.driveFolderId) || d.driveFolderId,
         google: {
             clientId: str(g.clientId),
             clientSecret: str(g.clientSecret),
