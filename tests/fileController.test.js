@@ -114,7 +114,7 @@ describe('processRequest (via uploadAudio integration)', () => {
         // Verify the episode was created with HTML description containing PDF links
         const feedInstance = Feed.fromFile.mock.results[0].value;
         const addedEpisode = feedInstance.addEpisode.mock.calls[0][0];
-        expect(addedEpisode.description).toContain('presentation slides on Google Drive');
+        expect(addedEpisode.description).toContain('presentation resources on Google Drive');
         expect(addedEpisode.description).toContain('pdf-file-id');
     });
 
@@ -252,7 +252,7 @@ describe('processUpdate', () => {
         const updateCall = mockFeedInstance.updateEpisode.mock.calls[0];
         const updatedDescription = updateCall[1].description;
         expect(updatedDescription).toContain('Existing description.');
-        expect(updatedDescription).toContain('presentation slides on Google Drive');
+        expect(updatedDescription).toContain('presentation resources on Google Drive');
         expect(updatedDescription).toContain('edit-pdf-id');
         expect(mockRes.status).toHaveBeenCalledWith(200);
     });
@@ -268,7 +268,7 @@ describe('processUpdate', () => {
         const updateCall = mockFeedInstance.updateEpisode.mock.calls[0];
         const updatedDescription = updateCall[1].description;
         expect(updatedDescription).not.toMatch(/^\s/);
-        expect(updatedDescription).toContain('presentation slides on Google Drive');
+        expect(updatedDescription).toContain('presentation resources on Google Drive');
     });
 
     test('does not upload PDF when not provided', async () => {
@@ -478,11 +478,38 @@ describe('input checks (server side)', () => {
         expect(errorsOf().description).toMatch(/500 characters/);
     });
 
-    test('rejects a date in the future and a non-MP3 file', async () => {
+    test('rejects a date in the future', async () => {
         const { processRequest } = require('../src/controllers/fileController');
-        await processRequest(mockRes, { ...audio, originalFilename: 'talk.wav' }, 'Ann', 'Hope', '', null, false, '2999-01-01T10:00');
+        await processRequest(mockRes, audio, 'Ann', 'Hope', '', null, false, '2999-01-01T10:00');
         expect(errorsOf().pubDate).toMatch(/in the past/);
-        expect(errorsOf().audio).toMatch(/MP3/);
+    });
+
+    test.each(['talk.wav', 'talk.flac'])('rejects %s and says to export as MP3 or M4A', async name => {
+        const { processRequest } = require('../src/controllers/fileController');
+        await processRequest(mockRes, { ...audio, originalFilename: name }, 'Ann', 'Hope', '', null, false, undefined);
+        expect(mockRes.status).toHaveBeenCalledWith(400);
+        expect(errorsOf().audio).toMatch(/export the recording as MP3 or M4A/);
+        expect(googleDriveService.uploadFile).not.toHaveBeenCalled();
+    });
+
+    test('accepts m4a and labels it audio/x-m4a in the feed', async () => {
+        const mockFeedInstance = { addEpisode: jest.fn().mockResolvedValue() };
+        Feed.fromFile.mockReturnValue(mockFeedInstance);
+        googleDriveService.uploadFile.mockResolvedValue('id');
+        googleDriveService.shareFile.mockResolvedValue('https://drive.google.com/uc?id=id');
+        githubService.commitChanges.mockResolvedValue();
+        githubService.pushChanges.mockResolvedValue();
+        const { processRequest } = require('../src/controllers/fileController');
+        await processRequest(mockRes, { ...audio, originalFilename: 'talk.M4A', mimetype: 'audio/x-m4a' }, 'Ann', 'Hope', '', null, false, undefined);
+        expect(mockRes.status).toHaveBeenCalledWith(200);
+        expect(googleDriveService.uploadFile.mock.calls[0][2]).toMatch(/\.m4a$/);
+        expect(mockFeedInstance.addEpisode.mock.calls[0][0].enclosure.type).toBe('audio/x-m4a');
+    });
+
+    test('accepts any kind of resources file up to 100 MB, rejects bigger', async () => {
+        const { processRequest } = require('../src/controllers/fileController');
+        await processRequest(mockRes, audio, 'Ann', 'Hope', '', { size: 101 * 1048576, filepath: '/tmp/r.zip', originalFilename: 'r.zip' }, false, undefined);
+        expect(errorsOf().pdf).toMatch(/limit 100 MB/);
     });
 
     test('edit: rejects a bad description and a future date, without touching the feed', async () => {

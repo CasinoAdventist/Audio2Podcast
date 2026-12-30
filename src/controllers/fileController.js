@@ -10,11 +10,24 @@ const {getAudioDurationInSeconds} = require('get-audio-duration');
 const fs = require('fs').promises;
 const {createReporter, friendlyError} = require('../progress');
 const {checkLink} = require('../services/linkChecker');
+const nodePath = require('path');
 const Validation = require('../../public/validation');
 const {configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput} = require('../dateUtil');
 
 const MB = 1048576;
 const rejectInput = (res, errors) => res.status(400).json({errors});
+
+// The feed's content type for an audio file, from its extension (files without a name are treated as MP3).
+const audioExtension = file => (file?.originalFilename ? nodePath.extname(file.originalFilename).toLowerCase() : '.mp3');
+const audioMime = file => Validation.AUDIO_TYPES[audioExtension(file)] || 'audio/mpeg';
+
+// A resource can be any file. Keep a plain file extension and a sane content type for Google Drive.
+const resourceExtension = file => {
+    const ext = nodePath.extname(file?.originalFilename || '').toLowerCase();
+    return /^\.[a-z0-9]{1,10}$/.test(ext) ? ext : '';
+};
+const resourceMime = file => (/^[\w.+-]+\/[\w.+-]+$/.test(file?.mimetype || '') ? file.mimetype : 'application/octet-stream');
+const resourceSentence = links => `Please view the <a href="${links.viewerLink}">presentation resources on Google Drive</a> or download the <a href="${links.directLink}">file directly here</a>.`;
 
 // Limits and the feed time zone, so the web pages use exactly the same rules as the server.
 exports.settings = (req, res) => {
@@ -28,13 +41,13 @@ exports.settings = (req, res) => {
 
 exports.uploadAudio = async (req, res) => {
     try {
-        const maxBytes = (Validation.LIMITS.audioMB + Validation.LIMITS.pdfMB) * MB;
+        const maxBytes = (Validation.LIMITS.audioMB + Validation.LIMITS.resourceMB) * MB;
         const form = new formidable.IncomingForm({ allowEmptyFiles: true, minFileSize: 0, maxFileSize: maxBytes, maxTotalFileSize: maxBytes });
         form.parse(req, async (err, fields, files) => {
             if (err != null) {
                 console.error(err);
                 if (err.code === 1009 || err.code === 1016) {
-                    return res.status(413).send('The files are too big. The limits are ' + Validation.LIMITS.audioMB + ' MB for the audio and ' + Validation.LIMITS.pdfMB + ' MB for the slides.');
+                    return res.status(413).send('The files are too big. The limits are ' + Validation.LIMITS.audioMB + ' MB for the audio and ' + Validation.LIMITS.resourceMB + ' MB for the resources file.');
                 }
                 return res.status(500).send('An error occurred while uploading the file. ' + err);
             }
@@ -75,7 +88,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
     const audioError = Validation.validateAudioFile(audioFile.originalFilename, audioFile.size, audioFile.mimetype);
     if (audioError) errors.audio = audioError;
     if (pdfFile) {
-        const pdfError = Validation.validatePdfFile(pdfFile.originalFilename, pdfFile.size, pdfFile.mimetype);
+        const pdfError = Validation.validateResourceFile(pdfFile.originalFilename, pdfFile.size);
         if (pdfError) errors.pdf = pdfError;
     }
     if (Object.keys(errors).length > 0) {
@@ -89,7 +102,8 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
     const mb = bytes => (bytes / 1048576).toFixed(1);
     try {
         const datePart = toLocalInput(pubDate).slice(0, 10);
-        const newFileName = `${datePart} ${speaker} - ${sermonTitle}.mp3`;
+        const mime = audioMime(audioFile);
+        const newFileName = `${datePart} ${speaker} - ${sermonTitle}${audioExtension(audioFile)}`;
 
         report.progress(1);
         report.log('Recording received by the app. Checking the Google sign-in...');
@@ -113,28 +127,28 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
                 lastLogged = pct;
                 report.log(`  ...${pct}% of the recording uploaded`);
             }
-        });
+        }, mime);
         report.progress(75);
         report.log('Recording uploaded. Making it available to podcast apps...');
         const shareLink = await shareFile(auth, driveResponse);
         report.progress(80);
 
-        // Optionally upload a PDF and append links to description
+        // Optionally upload a resources file and append links to the description
         let finalDescription = description || '';
         if (pdfFile) {
-            report.log(`Uploading the slides PDF (${mb(pdfFile.size)} MB)...`);
-            const pdfFileName = `${datePart} ${speaker} - ${sermonTitle}.pdf`;
-            const pdfFileId = await uploadPdf(auth, pdfFile.filepath, pdfFileName);
+            report.log(`Uploading the presentation resources file (${mb(pdfFile.size)} MB)...`);
+            const pdfFileName = `${datePart} ${speaker} - ${sermonTitle}${resourceExtension(pdfFile)}`;
+            const pdfFileId = await uploadPdf(auth, pdfFile.filepath, pdfFileName, undefined, resourceMime(pdfFile));
             const pdfLinks = await sharePdf(auth, pdfFileId);
-            const pdfLinkText = `Please view the <a href="${pdfLinks.viewerLink}">presentation slides on Google Drive</a> or view the <a href="${pdfLinks.directLink}">PDF directly here</a>.`;
+            const pdfLinkText = resourceSentence(pdfLinks);
             finalDescription = finalDescription ? `${finalDescription} ${pdfLinkText}` : pdfLinkText;
-            report.log('Slides uploaded.');
+            report.log('Resources uploaded.');
         }
         report.progress(88);
 
         report.log('Adding the new episode to the podcast list...');
         const episodeTitle = `${speaker} - ${sermonTitle}`;
-        const episode = new Episode(episodeTitle, finalDescription, shareLink, size, duration, pubDate);
+        const episode = new Episode(episodeTitle, finalDescription, shareLink, size, duration, pubDate, mime);
         const filePath = combinePath(appConfig.feedRepo, 'rss_feed.xml');
         const feed = Feed.fromFile(filePath);
         await feed.addEpisode(episode);
@@ -174,7 +188,7 @@ exports.listEntries = async (req, res) => {
 exports.updateEntry = async (req, res) => {
     try {
         const {guid} = req.params;
-        const form = new formidable.IncomingForm({maxFileSize: Validation.LIMITS.pdfMB * MB});
+        const form = new formidable.IncomingForm({maxFileSize: Validation.LIMITS.resourceMB * MB});
         form.parse(req, async (err, fields, files) => {
             if (err != null) {
                 console.error(err);
@@ -194,7 +208,7 @@ exports.updateEntry = async (req, res) => {
 
 const processUpdate = async (res, guid, title, description, pdfFile = null, pubDate = undefined) => {
     if (!title && description === undefined && !pdfFile && pubDate === undefined) {
-        return res.status(400).send('At least one field (title, description, pubDate, or PDF) must be provided.');
+        return res.status(400).send('At least one field (title, description, pubDate, or resources file) must be provided.');
     }
 
     // Check every input before doing any work.
@@ -222,7 +236,7 @@ const processUpdate = async (res, guid, title, description, pdfFile = null, pubD
         else pubDate = toRfc822(dateCheck.value);
     }
     if (pdfFile) {
-        const pdfError = Validation.validatePdfFile(pdfFile.originalFilename, pdfFile.size, pdfFile.mimetype);
+        const pdfError = Validation.validateResourceFile(pdfFile.originalFilename, pdfFile.size);
         if (pdfError) errors.pdf = pdfError;
     }
     if (Object.keys(errors).length > 0) {
@@ -234,10 +248,10 @@ const processUpdate = async (res, guid, title, description, pdfFile = null, pubD
     if (pdfFile) {
         const auth = await authenticate();
         const datePart = toLocalInput(new Date()).slice(0, 10);
-        const pdfFileName = title ? `${datePart} ${title}.pdf` : `${datePart} ${guid}.pdf`;
-        const pdfFileId = await uploadPdf(auth, pdfFile.filepath, pdfFileName);
+        const pdfFileName = (title ? `${datePart} ${title}` : `${datePart} ${guid}`) + resourceExtension(pdfFile);
+        const pdfFileId = await uploadPdf(auth, pdfFile.filepath, pdfFileName, undefined, resourceMime(pdfFile));
         const pdfLinks = await sharePdf(auth, pdfFileId);
-        const pdfLinkText = `Please view the <a href="${pdfLinks.viewerLink}">presentation slides on Google Drive</a> or view the <a href="${pdfLinks.directLink}">PDF directly here</a>.`;
+        const pdfLinkText = resourceSentence(pdfLinks);
         finalDescription = finalDescription !== undefined && finalDescription !== ''
             ? `${finalDescription} ${pdfLinkText}`
             : pdfLinkText;
@@ -310,13 +324,13 @@ const processDelete = async (res, guid, stream = false) => {
     }
 };
 
-// Checks that attachment links (audio and slides) for an episode work. Body: {links: [{url, kind}]}
+// Checks that attachment links (audio and resources) for an episode work. Body: {links: [{url, kind}]}
 exports.checkLinks = async (req, res) => {
     try {
         const links = Array.isArray(req.body?.links) ? req.body.links.slice(0, 10) : [];
         const results = await Promise.all(links.map(async ({url, kind}) => {
             try {
-                return {url, ...(await checkLink(String(url), kind === 'pdf' ? 'pdf' : 'audio'))};
+                return {url, ...(await checkLink(String(url), kind === 'audio' ? 'audio' : 'resource'))};
             } catch (error) {
                 console.error(error);
                 return {url, ok: false, message: 'This link could not be checked.'};
