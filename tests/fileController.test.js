@@ -399,3 +399,48 @@ describe('uploadAudio - file size filtering', () => {
         expect(mockRes.status).toHaveBeenCalledWith(200);
     });
 });
+
+
+describe('processDelete', () => {
+    let mockRes, mockFeedInstance;
+
+    beforeEach(() => {
+        mockRes = {
+            status: jest.fn().mockReturnThis(),
+            send: jest.fn().mockReturnThis(),
+        };
+        mockFeedInstance = {deleteEpisode: jest.fn().mockResolvedValue()};
+        Feed.fromFile.mockReturnValue(mockFeedInstance);
+        githubService.fetchLatestChanges.mockResolvedValue();
+        githubService.commitChanges.mockResolvedValue();
+        githubService.pushChanges.mockResolvedValue();
+    });
+
+    afterEach(() => jest.clearAllMocks());
+
+    test('deletes the entry, commits and pushes, and never touches Drive', async () => {
+        const {processDelete} = require('../src/controllers/fileController');
+        await processDelete(mockRes, 'abc-123');
+        expect(mockFeedInstance.deleteEpisode).toHaveBeenCalledWith('abc-123');
+        expect(githubService.commitChanges).toHaveBeenCalled();
+        expect(githubService.pushChanges).toHaveBeenCalled();
+        expect(mockRes.status).toHaveBeenCalledWith(200);
+        expect(googleDriveService.uploadFile).not.toHaveBeenCalled();
+    });
+
+    test('explains when the episode is already gone', async () => {
+        mockFeedInstance.deleteEpisode.mockRejectedValue(new Error('Episode with GUID x not found.'));
+        const {processDelete} = require('../src/controllers/fileController');
+        await processDelete(mockRes, 'x');
+        expect(mockRes.status).toHaveBeenCalledWith(500);
+        expect(mockRes.send).toHaveBeenCalledWith(expect.stringContaining('no longer in the podcast list'));
+        expect(githubService.pushChanges).not.toHaveBeenCalled();
+    });
+
+    test('gives a plain-English message when GitHub push fails', async () => {
+        githubService.pushChanges.mockRejectedValue(new Error('Error pushing changes: Authentication failed'));
+        const {processDelete} = require('../src/controllers/fileController');
+        await processDelete(mockRes, 'abc-123');
+        expect(mockRes.send).toHaveBeenCalledWith(expect.stringContaining('GitHub'));
+    });
+});

@@ -103,6 +103,22 @@ class Feed {
         }
         await writeFile(this.path, pretty(feed.serialize()));
     }
+
+    /**
+     * Removes an episode from the feed by GUID. The audio file on Google Drive is not touched.
+     * @param {string} guid - The GUID of the episode to remove.
+     * @returns {Promise<void>}
+     */
+    async deleteEpisode(guid) {
+        const feed = await JSDOM.fromFile(this.path);
+        const items = Array.from(feed.window.document.querySelectorAll('item'));
+        const target = items.find(item => (item.querySelector('guid')?.textContent?.trim() || '') === guid);
+        if (!target) {
+            throw new Error(`Episode with GUID ${guid} not found.`);
+        }
+        target.remove();
+        await writeFile(this.path, pretty(feed.serialize()));
+    }
 }
 
 module.exports = {Feed};
