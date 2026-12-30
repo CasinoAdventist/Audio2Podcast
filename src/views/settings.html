@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings - Podcast Management</title>
+    <link rel="stylesheet" href="/styles.css">
+    <style>
+        .hint { font-size: 0.9em; color: #555; margin-top: 2px; }
+        fieldset { border: 1px solid #ddd; border-radius: 4px; margin-bottom: 1.2rem; }
+        legend { font-weight: bold; }
+        #saveMessage { margin: 10px 0; font-weight: bold; }
+        #saveMessage.ok { color: #2e9e2e; }
+        #saveMessage.bad { color: #a94442; }
+        .secret-note { color: #555; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <h1>Settings</h1>
+    <p><a href="/">Back to Upload</a></p>
+    <p class="hint">Everything here is saved in one file on this computer (<code>config/settings.json</code>). Secret items are never shown: they appear as asterisks. To change one, type the new value over the asterisks. Leave the asterisks alone to keep the saved value.</p>
+    <form id="settingsForm" autocomplete="off">
+        <fieldset>
+            <legend>Podcast</legend>
+            <label for="feedRepo">Podcast folder on this computer</label>
+            <input type="text" id="feedRepo" spellcheck="false">
+            <p class="hint">The folder where the Podcast repo from GitHub was downloaded.</p>
+            <label for="feedBranch">GitHub branch</label>
+            <input type="text" id="feedBranch" spellcheck="false">
+            <label for="utcOffset">Time zone (hours from UTC, like +10:00)</label>
+            <input type="text" id="utcOffset" spellcheck="false">
+            <label for="driveFolderId">Google Drive folder ID</label>
+            <input type="text" id="driveFolderId" spellcheck="false">
+        </fieldset>
+        <fieldset>
+            <legend>Google</legend>
+            <p>Status: <span id="googleStatus">checking...</span>
+                <a href="/api/auth/google?force=1" id="googleSignIn">Sign in to Google</a></p>
+            <p class="hint">Fill in the details below and click <b>Save</b> first, then sign in with the Casino Google account.</p>
+            <label for="googleFile">Load from the file Google gave you (optional)</label>
+            <input type="file" id="googleFile" accept=".json,application/json">
+            <p class="hint">This fills in the three boxes below from the downloaded client file. Nothing is shown or sent until you click Save.</p>
+            <label for="clientId">Client ID</label>
+            <input type="text" id="clientId" spellcheck="false">
+            <label for="clientSecret">Client secret</label>
+            <input type="text" id="clientSecret" class="secret" spellcheck="false">
+            <label for="redirectUri">Redirect address</label>
+            <input type="text" id="redirectUri" spellcheck="false">
+            <p><button type="button" id="googleForget" class="secondary">Forget Google sign-in</button></p>
+        </fieldset>
+        <fieldset>
+            <legend>GitHub</legend>
+            <p>Status: <span id="githubStatus">checking...</span></p>
+            <label for="ghUsername">GitHub username (not your email)</label>
+            <input type="text" id="ghUsername" autocapitalize="off" spellcheck="false">
+            <label for="ghToken">Access token (not your password)</label>
+            <input type="text" id="ghToken" class="secret" spellcheck="false">
+            <p class="hint"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create a token here</a>. Choose "Only select repositories" &rarr; Podcast, and set <b>Contents</b> to <b>Read and write</b>.</p>
+            <p><button type="button" id="githubForget" class="secondary">Forget GitHub token</button></p>
+        </fieldset>
+        <button type="submit" id="saveBtn">Save</button>
+        <div id="saveMessage" role="status"></div>
+    </form>
+    <script>
+        const $ = id => document.getElementById(id);
+        const MASK = '********';
+        let signOut = {google: false, github: false};
+
+        function setStatus(el, ok, yes, no) {
+            el.textContent = ok ? '\u2713 ' + yes : '\u2717 ' + no;
+            el.style.color = ok ? '#2e9e2e' : '#d9534f';
+        }
+        function fill(s) {
+            $('feedRepo').value = s.feedRepo;
+            $('feedBranch').value = s.feedBranch;
+            $('utcOffset').value = s.utcOffset;
+            $('driveFolderId').value = s.driveFolderId;
+            $('clientId').value = s.google.clientId;
+            $('clientSecret').value = s.google.clientSecretMasked;
+            $('redirectUri').value = s.google.redirectUri;
+            $('ghUsername').value = s.github.username;
+            $('ghToken').value = s.github.tokenMasked;
+            setStatus($('googleStatus'), s.google.signedIn, 'Signed in', 'Not signed in');
+            $('googleSignIn').textContent = s.google.signedIn ? 'Sign in again' : 'Sign in to Google';
+            setStatus($('githubStatus'), s.github.hasToken, 'Token saved', 'No token saved');
+            signOut = {google: false, github: false};
+        }
+        function load() {
+            return fetch('/api/app-settings').then(r => r.json()).then(fill);
+        }
+        load().catch(() => { $('saveMessage').className = 'bad'; $('saveMessage').textContent = 'Could not load the settings. Check the app is still running.'; });
+
+        // Typing over the asterisks replaces them; clicking in selects them all.
+        document.querySelectorAll('.secret').forEach(el => el.addEventListener('focus', () => { if (el.value === MASK) el.select(); }));
+
+        $('googleFile').addEventListener('change', async e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+                const json = JSON.parse(await file.text());
+                const c = json.installed || json.web;
+                if (!c || !c.client_id) throw new Error('bad');
+                $('clientId').value = c.client_id;
+                $('clientSecret').value = c.client_secret || '';
+                if (c.redirect_uris && c.redirect_uris[0]) $('redirectUri').value = c.redirect_uris[0];
+                $('saveMessage').className = '';
+                $('saveMessage').textContent = 'Loaded. Click Save to keep these.';
+            } catch (err) {
+                $('saveMessage').className = 'bad';
+                $('saveMessage').textContent = 'That does not look like the client file from Google.';
+            }
+            e.target.value = '';
+        });
+        $('googleForget').addEventListener('click', () => { signOut.google = true; $('googleStatus').textContent = 'Will be signed out when you click Save'; });
+        $('githubForget').addEventListener('click', () => { signOut.github = true; $('ghToken').value = ''; $('githubStatus').textContent = 'Token will be removed when you click Save'; });
+
+        $('settingsForm').addEventListener('submit', async e => {
+            e.preventDefault();
+            const msg = $('saveMessage');
+            msg.className = ''; msg.textContent = 'Saving...';
+            const body = {
+                feedRepo: $('feedRepo').value, feedBranch: $('feedBranch').value,
+                utcOffset: $('utcOffset').value, driveFolderId: $('driveFolderId').value,
+                google: {clientId: $('clientId').value, clientSecret: $('clientSecret').value,
+                    redirectUri: $('redirectUri').value, signOut: signOut.google},
+                github: {username: $('ghUsername').value, token: $('ghToken').value, signOut: signOut.github}
+            };
+            try {
+                const r = await fetch('/api/app-settings', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+                const d = await r.json();
+                if (d.ok) { fill(d.settings); msg.className = 'ok'; msg.textContent = 'Saved.'; }
+                else { msg.className = 'bad'; msg.textContent = d.message || 'The settings could not be saved.'; }
+            } catch (err) {
+                msg.className = 'bad'; msg.textContent = 'Could not reach the app. Check it is still running in the Terminal window.';
+            }
+        });
+    </script>
+</body>
+</html>

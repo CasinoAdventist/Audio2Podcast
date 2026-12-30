@@ -2,7 +2,7 @@
 
 const {uploadFile, shareFile, uploadPdf, sharePdf, authenticate, findFilesByName} = require('../services/googleDriveService');
 const {fetchLatestChanges, commitChanges, pushChanges} = require('../services/githubService');
-const appConfig = require('../../config/app.json');
+const config = require('../config');
 const formidable = require('formidable');
 const {Feed} = require('../feed');
 const {Episode} = require('../episode');
@@ -118,7 +118,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
         report.log('Getting the latest podcast list from GitHub, and reading the recording length...');
         const size = audioFile.size;
         const [, duration] = await Promise.all([
-            fetchLatestChanges(appConfig.feedRepo, appConfig.feedBranch),
+            fetchLatestChanges(config.get().feedRepo, config.get().feedBranch),
             getAudioDurationInSeconds(audioFile.filepath)
         ]);
         report.progress(5);
@@ -181,7 +181,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
         report.log('Adding the new episode to the podcast list...');
         const episodeTitle = `${speaker} - ${sermonTitle}`;
         const episode = new Episode(episodeTitle, finalDescription, shareLink, size, duration, pubDate, mime);
-        const filePath = combinePath(appConfig.feedRepo, 'rss_feed.xml');
+        const filePath = combinePath(config.get().feedRepo, 'rss_feed.xml');
         const feed = Feed.fromFile(filePath);
         await feed.addEpisode(episode);
 
@@ -190,9 +190,9 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
         report.progress(92);
 
         report.log('Saving the change and sending it to GitHub...');
-        await commitChanges(appConfig.feedRepo, episodeTitle);
+        await commitChanges(config.get().feedRepo, episodeTitle);
         report.progress(95);
-        await pushChanges(appConfig.feedRepo);
+        await pushChanges(config.get().feedRepo);
         report.progress(100);
 
         console.log(`${new Date().toISOString()} File uploaded and RSS feed updated successfully.`);
@@ -206,8 +206,8 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
 
 exports.listEntries = async (req, res) => {
     try {
-        await fetchLatestChanges(appConfig.feedRepo, appConfig.feedBranch);
-        const filePath = combinePath(appConfig.feedRepo, 'rss_feed.xml');
+        await fetchLatestChanges(config.get().feedRepo, config.get().feedBranch);
+        const filePath = combinePath(config.get().feedRepo, 'rss_feed.xml');
         const feed = Feed.fromFile(filePath);
         const episodes = await feed.getEpisodes();
         res.status(200).json(episodes);
@@ -289,18 +289,18 @@ const processUpdate = async (res, guid, title, description, pdfFile = null, pubD
             : pdfLinkText;
     }
 
-    const filePath = combinePath(appConfig.feedRepo, 'rss_feed.xml');
+    const filePath = combinePath(config.get().feedRepo, 'rss_feed.xml');
     const feed = Feed.fromFile(filePath);
 
     try {
-        await fetchLatestChanges(appConfig.feedRepo, appConfig.feedBranch);
+        await fetchLatestChanges(config.get().feedRepo, config.get().feedBranch);
         await feed.updateEpisode(guid, {title, description: finalDescription, pubDate});
 
         const textToRemove = ' xmlns="http://www.w3.org/1999/xhtml"';
         await removeTextFromFile(filePath, textToRemove);
 
-        await commitChanges(appConfig.feedRepo, `Update entry: ${title || guid}`);
-        await pushChanges(appConfig.feedRepo);
+        await commitChanges(config.get().feedRepo, `Update entry: ${title || guid}`);
+        await pushChanges(config.get().feedRepo);
 
         res.status(200).send('Entry updated successfully.');
     } catch (error) {
@@ -324,12 +324,12 @@ const processDelete = async (res, guid, stream = false) => {
     }
     const report = createReporter(res, stream);
     try {
-        const filePath = combinePath(appConfig.feedRepo, 'rss_feed.xml');
+        const filePath = combinePath(config.get().feedRepo, 'rss_feed.xml');
         const feed = Feed.fromFile(filePath);
 
         report.progress(5);
         report.log('Getting the latest podcast list from GitHub...');
-        await fetchLatestChanges(appConfig.feedRepo, appConfig.feedBranch);
+        await fetchLatestChanges(config.get().feedRepo, config.get().feedBranch);
         report.progress(30);
 
         report.log('Removing the episode from the podcast list...');
@@ -339,9 +339,9 @@ const processDelete = async (res, guid, stream = false) => {
         report.progress(55);
 
         report.log('Saving the change and sending it to GitHub...');
-        await commitChanges(appConfig.feedRepo, `Delete entry: ${guid}`);
+        await commitChanges(config.get().feedRepo, `Delete entry: ${guid}`);
         report.progress(80);
-        await pushChanges(appConfig.feedRepo);
+        await pushChanges(config.get().feedRepo);
         report.progress(100);
 
         console.log(`${new Date().toISOString()} Entry ${guid} deleted from the RSS feed.`);

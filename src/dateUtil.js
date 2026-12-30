@@ -1,4 +1,4 @@
-// Date helpers for the feed. All feed dates use one fixed time zone (default UTC+10), set in config/app.json as "utcOffset".
+// Date helpers for the feed. All feed dates use one fixed time zone (default UTC+10), set on the Settings page (utcOffset).
 
 const {parseOffset} = require('../public/validation');
 
@@ -8,7 +8,7 @@ const pad = n => String(n).padStart(2, '0');
 
 function configuredOffsetMinutes() {
     try {
-        return parseOffset(require('../config/app.json').utcOffset);
+        return parseOffset(require('./config').get().utcOffset);
     } catch (error) {
         return 600;
     }

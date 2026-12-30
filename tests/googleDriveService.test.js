@@ -3,6 +3,14 @@
 jest.mock('googleapis');
 jest.mock('google-auth-library');
 jest.mock('fs');
+jest.mock('../src/config', () => {
+    const state = {
+        driveFolderId: 'folder-1',
+        google: {clientId: 'id', clientSecret: 'secret', redirectUri: 'http://localhost', token: {access_token: 'tok'}}
+    };
+    return {state, get: () => state, update: jest.fn(fn => fn(state))};
+});
+const config = require('../src/config');
 
 const { google } = require('googleapis');
 const fs = require('fs');
@@ -24,10 +32,7 @@ describe('authenticate', () => {
 
     test('returns OAuth2 client with credentials when token exists', async () => {
         const { setCredentials } = setupOAuth2Mock();
-        fs.existsSync.mockReturnValue(true);
-        fs.readFileSync.mockImplementation(p =>
-            p.includes('token.json') ? MOCK_TOKEN : MOCK_CREDENTIALS
-        );
+        config.state.google.token = {access_token: 'tok'};
 
         const { authenticate } = require('../src/services/googleDriveService');
         const client = await authenticate();
@@ -38,8 +43,7 @@ describe('authenticate', () => {
 
     test('throws when no token file exists', async () => {
         setupOAuth2Mock();
-        fs.existsSync.mockReturnValue(false);
-        fs.readFileSync.mockReturnValue(MOCK_CREDENTIALS);
+        config.state.google.token = null;
 
         const { authenticate } = require('../src/services/googleDriveService');
         await expect(authenticate()).rejects.toThrow('No token found');
@@ -54,7 +58,6 @@ describe('generateAuthUrl', () => {
         const { generateAuthUrl: mockGenerate } = setupOAuth2Mock({
             generateAuthUrl: jest.fn().mockReturnValue(mockUrl),
         });
-        fs.readFileSync.mockReturnValue(MOCK_CREDENTIALS);
 
         const { generateAuthUrl } = require('../src/services/googleDriveService');
         const url = await generateAuthUrl();
@@ -71,15 +74,14 @@ describe('authenticateCallback', () => {
         const { setCredentials, getToken } = setupOAuth2Mock({
             getToken: jest.fn().mockResolvedValue({ tokens: { access_token: 'new-tok' } }),
         });
-        fs.readFileSync.mockReturnValue(MOCK_CREDENTIALS);
-        fs.writeFileSync = jest.fn();
 
         const { authenticateCallback } = require('../src/services/googleDriveService');
         await authenticateCallback('auth-code');
 
         expect(getToken).toHaveBeenCalledWith('auth-code');
         expect(setCredentials).toHaveBeenCalledWith({ access_token: 'new-tok' });
-        expect(fs.writeFileSync).toHaveBeenCalled();
+        expect(config.update).toHaveBeenCalled();
+        expect(config.state.google.token).toEqual({ access_token: 'new-tok' });
     });
 });
 
@@ -123,20 +125,6 @@ describe('shareFile', () => {
             permissions: { create: mockPermissionsCreate },
         });
 
-        // Patch token and credentials reads
-        fs.existsSync.mockReturnValue(true);
-        fs.readFileSync.mockImplementation((filePath) => {
-            if (filePath.includes('token.json')) {
-                return JSON.stringify({ access_token: 'tok' });
-            }
-            return JSON.stringify({
-                installed: {
-                    client_id: 'id',
-                    client_secret: 'secret',
-                    redirect_uris: ['http://localhost:3000/callback'],
-                },
-            });
-        });
 
         // mock OAuth2 client
         const mockSetCredentials = jest.fn();

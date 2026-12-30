@@ -46,7 +46,7 @@ node-audio-upload-app
    npm install
    ```
 
-4. Set up Google OAuth2 credentials and update `config/google_app.json` with your client ID, client secret, and redirect URIs.
+4. Start the app, open the **Settings** page (`http://localhost:3000/settings`) and fill in the podcast folder, Google client ID and secret, and your GitHub username and token. Everything is saved in one file, `config/settings.json`, which is never uploaded to GitHub. Secrets are shown only as asterisks; type a new value to replace one. (Older `app.json`, `google_app.json`, `token.json` and `git-credentials` files are moved into `settings.json` automatically.)
 
 ## Usage
 

@@ -198,38 +198,21 @@ npm install
 
    Lines about "deprecated" or "vulnerabilities" are normal. Wait until it finishes.
 
-## Step 7. Add your settings (the `config` folder)
+## Step 7. Add your settings (the Settings page)
 
-The app keeps your private settings in a folder called `config` inside `Audio2Podcast`. These files are **never uploaded to GitHub**.
+All your private settings (podcast folder, Google details, GitHub token) are kept in one file, `config/settings.json`, inside `Audio2Podcast`. It is **never uploaded to GitHub**, and you never need to edit it by hand: you fill it in on the app's **Settings** page.
 
-1. Inside the `Audio2Podcast` folder, create a new folder named `config` (all lower-case). (If it exists already, use it.)
-2. Move the `google_app.json` file from Step 5d into the `config` folder.
-3. In the `config` folder create a new text file named exactly `app.json` (make sure it does not end in `.txt`). Put this in it, replacing the placeholders:
+1. Start the app (Step 8) and click **Settings** at the top of the main page (or open **http://localhost:3000/settings**).
+2. **Podcast folder:** where the feed folder from Step 6 lives (for example `/Users/YOUR-MAC-USERNAME/YOUR-PODCAST-REPO` on a Mac, or `C:\YOUR-PODCAST-REPO` on Windows). On a Mac, to find your username type `whoami` in Terminal.
+3. **Time zone:** your church's time zone, for example `+10:00` (Queensland and NSW standard time), `+11:00` (summer time) or `-05:00`. It is a fixed offset, so change it by hand if your clocks change.
+4. **Google Drive folder ID:** from Step 5.
+5. **Google:** click **Choose file** under "Load from the file Google gave you" and pick the client file you downloaded in Step 5d, or type the client ID and secret in.
+6. **GitHub:** enter your username and the access token from Step 4.
+7. Click **Save**. Secret items (the client secret and the token) are never shown again: they appear as asterisks. To replace one, type the new value over the asterisks. Leave the asterisks alone to keep it.
 
-**Mac:**
-```json
-{
-    "feedRepo": "/Users/YOUR-MAC-USERNAME/YOUR-PODCAST-REPO",
-    "feedBranch": "main",
-    "utcOffset": "YOUR-UTC-OFFSET",
-    "driveFolderId": "YOUR-DRIVE-FOLDER-ID"
-}
-```
+If you used an older version of this app, your old `app.json`, `google_app.json`, `token.json` and `git-credentials` files are moved into `settings.json` automatically the first time it starts.
 
-**Windows** (note the double backslashes):
-```json
-{
-    "feedRepo": "C:\\YOUR-PODCAST-REPO",
-    "feedBranch": "main",
-    "utcOffset": "YOUR-UTC-OFFSET",
-    "driveFolderId": "YOUR-DRIVE-FOLDER-ID"
-}
-```
-
-   - `feedRepo` is where the podcast feed folder from Step 6 lives on this computer.
-   - `utcOffset` is your church's time zone, for example `+10:00` (Queensland and NSW standard time), `+11:00` (summer time) or `-05:00`. It is a fixed offset, so change it by hand if your clocks change.
-   - On a Mac, to find your username type `whoami` in Terminal.
-4. Keep these files **private**. Never email them, post them, or upload them to GitHub. If you ever do, see the troubleshooting section "A secret was exposed".
+Keep `config/settings.json` **private**. Never email it, post it, or upload it to GitHub. If you ever do, see the troubleshooting section "A secret was exposed".
 
 ## Step 8. Start the app
 
@@ -297,7 +280,7 @@ Apple and Spotify check and approve the feed, which can take a day or two. After
 
 ## Keep your secrets safe
 
-- `config/google_app.json`, `config/git-credentials` and your GitHub token are **secrets**. They give access to your church's Google Drive and podcast.
+- `config/settings.json` (which holds your Google client secret, Google sign-in and GitHub token) is a **secret**. They give access to your church's Google Drive and podcast.
 - The `config` folder is on the "do not upload" list, so normal use never uploads it. **Never** use GitHub's "Upload files" button on anything from the `config` folder.
 - Do not share screenshots that show your token or the contents of those files.
 - Keep the feed repo public, but keep the app's folder and settings on the church computer only.
@@ -319,8 +302,8 @@ This happened with the very newest Node.js. Update the app (`git pull`, `npm ins
 **"npm error ... Could not read package.json" / "ENOENT"**
 You are in the wrong folder. Type `cd ~/Audio2Podcast` (Mac) or `cd C:\Audio2Podcast` (Windows) first, then retry. Or use the launcher, which does this for you.
 
-**"Cannot find module '../../config/app.json'", or the launcher says config/app.json is missing**
-The settings file from Step 7 is missing or in the wrong place. It must be at `Audio2Podcast/config/app.json`, and the name must not end in `.txt`. On Windows turn on File Explorer's **View > Show > File name extensions** to check.
+**"The page says a setting is missing**
+Open the **Settings** page (Step 7) and fill it in.
 
 **I cannot connect to http://localhost:3000**
 The app is not running. Look at the launcher window for a message. Also check you typed `http://` (not `https://`).
@@ -329,7 +312,7 @@ The app is not running. Look at the launcher window for a message. Also check yo
 The Google account is not listed as a **Test user** (Step 5c) or the app is not published. Add the account or publish the app. If you see "Google hasn't verified this app", click **Advanced > Go to Podcast Manager (unsafe)**.
 
 **"redirect_uri_mismatch" when signing in to Google**
-The redirect line in `google_app.json` is wrong. It must read exactly `http://localhost:3000/api/auth/google/callback` (Step 5d). Save it and restart the app.
+The Google redirect address is wrong. It must read exactly `http://localhost:3000/api/auth/google/callback` (Step 5d). Fix it on the Settings page and click Save.
 
 **Google worked last week but now it shows a red cross again**
 If the app is still in **Testing**, Google signs it out every 7 days. Publish the app (Step 5c) or just click Authenticate again.
@@ -341,7 +324,7 @@ Read the message under it. Common causes: the folder in `feedRepo` is wrong or w
 The GitHub sign-in is missing or expired. Click **Sign in to GitHub** and enter a new token.
 
 **A message says the Drive folder was not found, or a "File not found" error appears**
-Check `driveFolderId` in `config/app.json`. The folder must belong to (or be shared with) the Google account you signed in with.
+Check the Drive folder ID on the Settings page. The folder must belong to (or be shared with) the Google account you signed in with.
 
 **A secret was exposed** (for example, `google_app.json` was uploaded to GitHub, or GitHub emailed you about an exposed secret)
 1. In Google Cloud, open the OAuth client, click **Add secret**, then disable and delete the old secret. Download the new JSON and repeat Step 5d.
@@ -371,8 +354,7 @@ The headings in `src/views/upload.html` and `src/views/edit.html` contain the te
 - [ ] GitHub fine-grained token created (Contents: Read and write)
 - [ ] Google Drive folder created, folder ID noted
 - [ ] Google project, Drive API, consent screen (test user added, app published), Desktop OAuth client
-- [ ] `google_app.json` redirect fixed and placed in `config`
-- [ ] `app.json` created in `config`
+- [ ] Settings page filled in and saved
 - [ ] App downloaded, `npm install` done
 - [ ] Google and GitHub both show green ticks
 - [ ] Test episode uploaded, checked in the feed, and deleted

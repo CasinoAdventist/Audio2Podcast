@@ -1,0 +1,16 @@
+{
+    "feedRepo": "/path/to/local/clone/of/YOUR-PODCAST-REPO",
+    "feedBranch": "main",
+    "utcOffset": "+10:00",
+    "driveFolderId": "YOUR-DRIVE-FOLDER-ID",
+    "google": {
+        "clientId": "YOUR-CLIENT-ID.apps.googleusercontent.com",
+        "clientSecret": "YOUR-CLIENT-SECRET",
+        "redirectUri": "http://localhost:3000/api/auth/google/callback",
+        "token": null
+    },
+    "github": {
+        "username": "YOUR-GITHUB-USERNAME",
+        "token": "github_pat_YOUR-TOKEN"
+    }
+}

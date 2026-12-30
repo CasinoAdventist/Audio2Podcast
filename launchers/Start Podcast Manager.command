@@ -34,12 +34,6 @@ if lsof -iTCP:3000 -sTCP:LISTEN >/dev/null 2>&1; then
     exit 0
 fi
 
-if [ ! -f config/app.json ]; then
-    echo "The setup file config/app.json is missing, so the app cannot start."
-    echo "See the setup steps, or ask whoever set this up."
-    pause_and_exit 1
-fi
-
 if command -v git >/dev/null 2>&1 && [ -d .git ]; then
     echo "Checking for updates..."
     # Getting things ready (below) can rewrite package-lock.json, which would block the next
