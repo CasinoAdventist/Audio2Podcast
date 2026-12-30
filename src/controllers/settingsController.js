@@ -3,6 +3,8 @@
 const config = require('../config');
 const {parseOffset} = require('../../public/validation');
 const {isLocalRequest, isLocalOrigin} = require('../localOnly');
+const {connectWithToken} = require('../services/githubLogin');
+const {LOGIN_MESSAGES} = require('../githubMessages');
 
 const OFFSET_PATTERN = /^(?:UTC)?[+-]\d{1,2}(?::?\d{2})?$/i;
 
@@ -14,7 +16,7 @@ exports.get = (req, res) => {
  * Saves changes. Only the fields sent are changed. A secret left empty (or sent back as the hidden
  * "****" text) keeps the saved value, so it only changes when something new is typed in.
  */
-exports.save = (req, res) => {
+exports.save = async (req, res) => {
     if (!isLocalRequest(req) || !isLocalOrigin(req)) {
         return res.status(403).json({ok: false, message: 'This request was refused because it did not come from this page.'});
     }
@@ -55,11 +57,23 @@ exports.save = (req, res) => {
             if (redirectUri) c.google.redirectUri = redirectUri;
             // A sign-in made with a different Google app no longer works, so ask to sign in again.
             if (`${c.google.clientId}|${c.google.clientSecret}` !== oldClient) c.google.token = null;
-            if (username !== undefined) c.github.username = username;
-            if (ghToken) c.github.token = ghToken;
             if (google.signOut === true) c.google.token = null;
             if (github.signOut === true) c.github.token = '';
         });
+
+        // A new GitHub username or token is checked with GitHub before it is kept (and undone if it fails).
+        const current = config.get().github;
+        const newToken = ghToken || current.token;
+        const newUser = username !== undefined && username !== '' ? username : current.username;
+        if (newToken && newUser && (ghToken || newUser !== current.username)) {
+            const result = await connectWithToken(config.get().feedRepo, newUser, newToken);
+            if (!result.ok) {
+                const why = result.message || LOGIN_MESSAGES[result.reason] || LOGIN_MESSAGES.other;
+                return res.json({ok: false, message: `The GitHub login was not saved. ${why} (Your other changes were saved.)`});
+            }
+        } else if (username !== undefined && !ghToken) {
+            config.update(c => { c.github.username = username; });
+        }
         res.json({ok: true, settings: config.masked()});
     } catch (error) {
         console.error('Could not save settings:', error.message);

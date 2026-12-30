@@ -22,28 +22,10 @@
         <div class="auth-row">
             <span class="auth-name">GitHub</span>
             <span id="githubMark" class="auth-mark">checking...</span>
-            <a href="#" id="githubLink">Sign in to GitHub</a>
+            <a href="/settings" id="githubLink">Sign in to GitHub</a>
         </div>
         <div id="githubMessage" class="auth-message" hidden></div>
     </div>
-    <dialog id="githubDialog">
-        <form method="dialog" id="githubForm">
-            <h3>Sign in to GitHub</h3>
-            <p>This lets the app add new episodes to the Podcast repo on GitHub. It is saved on this computer only.</p>
-            <label for="ghUser">GitHub username (not your email)</label>
-            <input type="text" id="ghUser" autocomplete="username" autocapitalize="off" spellcheck="false" required>
-            <label for="ghToken">Access token (not your password)</label>
-            <input type="password" id="ghToken" autocomplete="off" spellcheck="false" required>
-            <p class="hint">Don't have a token?
-                <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create one here</a>.
-                Choose "Only select repositories" &rarr; Podcast, and set <b>Contents</b> to <b>Read and write</b>.</p>
-            <div id="githubError" class="auth-message" hidden></div>
-            <div class="dialog-buttons">
-                <button type="submit" id="githubSubmit">Sign in</button>
-                <button type="button" id="githubCancel" class="secondary">Cancel</button>
-            </div>
-        </form>
-    </dialog>
     <dialog id="dupDialog">
         <form method="dialog" id="dupForm">
             <h3>A file with this name already exists in Drive.</h3>
@@ -87,50 +69,6 @@
         }
         checkGithub();
 
-        const ghDialog = document.getElementById('githubDialog');
-        const ghError = document.getElementById('githubError');
-        document.getElementById('githubLink').addEventListener('click', e => {
-            e.preventDefault();
-            ghError.hidden = true;
-            document.getElementById('ghToken').value = '';
-            ghDialog.showModal();
-        });
-        document.getElementById('githubCancel').addEventListener('click', () => {
-            document.getElementById('ghToken').value = '';
-            ghDialog.close();
-        });
-        document.getElementById('githubForm').addEventListener('submit', async e => {
-            e.preventDefault();
-            const submit = document.getElementById('githubSubmit');
-            submit.disabled = true;
-            submit.textContent = 'Checking with GitHub...';
-            ghError.hidden = true;
-            try {
-                const r = await fetch('/api/auth/github-login', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({
-                        username: document.getElementById('ghUser').value,
-                        token: document.getElementById('ghToken').value
-                    })
-                });
-                const d = await r.json();
-                if (d.ok) {
-                    document.getElementById('ghToken').value = '';
-                    ghDialog.close();
-                    setMark('githubMark', false);
-                    checkGithub();
-                } else {
-                    ghError.textContent = d.message || 'The login did not work.';
-                    ghError.hidden = false;
-                }
-            } catch (err) {
-                ghError.textContent = 'Could not reach the app. Check it is still running in the Terminal window.';
-                ghError.hidden = false;
-            }
-            submit.disabled = false;
-            submit.textContent = 'Sign in';
-        });
     </script>
 
     <form id="uploadForm" action="/api/files/upload" method="POST" enctype="multipart/form-data" novalidate>

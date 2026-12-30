@@ -7,7 +7,6 @@ const authController = require('../controllers/authController');
 // Route for authenticating with Google
 router.get('/status', authController.status);
 router.get('/github-status', authController.githubStatus);
-router.post('/github-login', authController.githubLogin);
 router.get('/google', authController.authenticate);
 router.get('/google/callback', authController.authenticateCallback);
 
