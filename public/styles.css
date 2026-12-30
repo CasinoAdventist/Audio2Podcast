@@ -185,8 +185,8 @@ button:hover {
     display: none;
 }
 
-/* GitHub sign-in dialog */
-#githubDialog {
+/* GitHub sign-in dialog and duplicate-file dialog */
+#githubDialog, #dupDialog {
     border: none;
     border-radius: 6px;
     padding: 20px 24px;
@@ -194,16 +194,16 @@ button:hover {
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
 }
 
-#githubDialog::backdrop {
+#githubDialog::backdrop, #dupDialog::backdrop {
     background: rgba(0, 0, 0, 0.4);
 }
 
-#githubDialog form {
+#githubDialog form, #dupForm {
     box-shadow: none;
     padding: 0;
 }
 
-#githubDialog .hint {
+#githubDialog .hint, #dupDialog .hint {
     font-size: 0.9em;
     color: #555;
 }
@@ -280,3 +280,5 @@ h2#editSection {
 h2#editSection a {
     color: inherit;
 }
+
+#dupName { font-weight: bold; word-break: break-word; }

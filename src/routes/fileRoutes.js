@@ -17,6 +17,7 @@ router.get('/entries', fileController.listEntries);
 router.put('/entries/:guid', fileController.updateEntry);
 
 // Route for checking that an episode's audio/slides links work
+router.post('/check-duplicates', fileController.checkDuplicates);
 router.post('/check-links', fileController.checkLinks);
 
 // Route for removing a feed entry by GUID (the audio file on Google Drive is kept)

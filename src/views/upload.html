@@ -43,6 +43,20 @@
             </div>
         </form>
     </dialog>
+    <dialog id="dupDialog">
+        <form method="dialog" id="dupForm">
+            <h3>A file with this name already exists in Drive.</h3>
+            <p id="dupName"></p>
+            <p>Use existing? Upload? or Cancel?</p>
+            <p class="hint"><b>Use existing</b> keeps the file already in Drive and uploads nothing.
+                <b>Upload</b> adds another copy next to it. Nothing in Drive is ever deleted or replaced.</p>
+            <div class="dialog-buttons">
+                <button type="button" id="dupUse">Use existing</button>
+                <button type="button" id="dupUpload" class="secondary">Upload</button>
+                <button type="button" id="dupCancel" class="secondary">Cancel</button>
+            </div>
+        </form>
+    </dialog>
     <script>
         function setMark(id, ok) {
             const el = document.getElementById(id);
@@ -280,6 +294,54 @@
                 return;
             }
             button.disabled = true;
+            askAboutDuplicates().then(extra => {
+                if (extra) startUpload(extra);
+                else button.disabled = false; // cancelled
+            });
+        });
+
+        // Asks Google Drive whether files with these names are already there. For each one that is, the
+        // person chooses Use existing, Upload or Cancel. Returns the extra form fields, or null for Cancel.
+        function askDialog(label, name) {
+            return new Promise(resolve => {
+                const dlg = document.getElementById('dupDialog');
+                document.getElementById('dupName').textContent = label + ': ' + name;
+                const finish = choice => { dlg.close(); resolve(choice); };
+                document.getElementById('dupUse').onclick = () => finish('use');
+                document.getElementById('dupUpload').onclick = () => finish('upload');
+                document.getElementById('dupCancel').onclick = () => finish('cancel');
+                dlg.oncancel = e => { e.preventDefault(); finish('cancel'); };
+                dlg.showModal();
+            });
+        }
+        async function askAboutDuplicates() {
+            const extra = {};
+            try {
+                const audioFile = document.getElementById('audio').files[0];
+                const pdfFile = document.getElementById('pdf').files[0];
+                const res = await fetch('/api/files/check-duplicates', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        speaker: document.getElementById('speaker').value,
+                        title: document.getElementById('title').value,
+                        pubDate: document.getElementById('pubDate').value,
+                        audioName: audioFile ? audioFile.name : '',
+                        resourceName: pdfFile ? pdfFile.name : ''
+                    })
+                });
+                const found = await res.json();
+                for (const [key, label, field] of [['audio', 'Recording', 'useExistingAudio'], ['resource', 'Resources file', 'useExistingResource']]) {
+                    if (!found[key]) continue;
+                    const choice = await askDialog(label, found[key].name);
+                    if (choice === 'cancel') return null;
+                    if (choice === 'use') extra[field] = found[key].id;
+                }
+            } catch (e) { /* could not check: carry on with a normal upload */ }
+            return extra;
+        }
+
+        function startUpload(extra) {
             panel.hidden = false;
             track.classList.remove('failed', 'finished');
             errorEl.hidden = true;
@@ -329,8 +391,10 @@
                 }
             };
             xhr.onerror = () => showError('Could not reach the app. Check it is still running in the Terminal window, then try again.');
-            xhr.send(new FormData(form));
-        });
+            const data = new FormData(form);
+            Object.entries(extra).forEach(([k, v]) => data.append(k, v));
+            xhr.send(data);
+        }
     </script>
 
 

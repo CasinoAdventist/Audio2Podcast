@@ -532,3 +532,62 @@ describe('input checks (server side)', () => {
         expect(mockRes.status).toHaveBeenCalledWith(200);
     });
 });
+
+describe('duplicate files in Drive', () => {
+    let mockRes;
+    beforeEach(() => {
+        mockRes = {status: jest.fn().mockReturnThis(), send: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis(), write: jest.fn(), end: jest.fn()};
+        googleDriveService.authenticate.mockResolvedValue({});
+        googleDriveService.uploadFile.mockResolvedValue('new-audio-id');
+        googleDriveService.shareFile.mockImplementation(async (a, id) => `https://drive.google.com/uc?id=${id}`);
+        googleDriveService.uploadPdf.mockResolvedValue('new-pdf-id');
+        googleDriveService.sharePdf.mockResolvedValue({viewerLink: 'v', directLink: 'd'});
+        githubService.fetchLatestChanges.mockResolvedValue();
+        githubService.commitChanges.mockResolvedValue();
+        githubService.pushChanges.mockResolvedValue();
+        getAudioDurationInSeconds.mockResolvedValue(60);
+        Feed.fromFile.mockReturnValue({addEpisode: jest.fn().mockResolvedValue()});
+    });
+    afterEach(() => jest.clearAllMocks());
+
+    test('checkDuplicates reports files already in the folder, using the upload names', async () => {
+        const {checkDuplicates} = require('../src/controllers/fileController');
+        googleDriveService.findFilesByName.mockImplementation(async (a, name) => (name === '2026-12-26 Ann Lee - Hope.mp3' ? [{id: 'abc', name}] : []));
+        await checkDuplicates({body: {speaker: 'Ann Lee', title: 'Hope', pubDate: '2026-12-26T11:00', audioName: 'recording.mp3', resourceName: 'slides.pptx'}}, mockRes);
+        expect(mockRes.json).toHaveBeenCalledWith({audio: {id: 'abc', name: '2026-12-26 Ann Lee - Hope.mp3'}, resource: null});
+    });
+
+    test('checkDuplicates answers "none" when anything fails', async () => {
+        const {checkDuplicates} = require('../src/controllers/fileController');
+        googleDriveService.authenticate.mockRejectedValue(new Error('No token'));
+        await checkDuplicates({body: {speaker: 'Ann', title: 'Hope', audioName: 'a.mp3'}}, mockRes);
+        expect(mockRes.json).toHaveBeenCalledWith({audio: null, resource: null});
+    });
+
+    test('Use existing: nothing is uploaded and the existing file is linked', async () => {
+        const {processRequest} = require('../src/controllers/fileController');
+        googleDriveService.findFilesByName.mockResolvedValue([{id: 'old-audio', name: 'x'}]);
+        const audioFile = {size: 5000, filepath: '/tmp/a.mp3', originalFilename: 'a.mp3'};
+        await processRequest(mockRes, audioFile, 'Ann', 'Hope', 'd', null, false, '2026-12-26T11:00', {audioId: 'old-audio'});
+        expect(googleDriveService.uploadFile).not.toHaveBeenCalled();
+        expect(googleDriveService.shareFile).toHaveBeenCalledWith({}, 'old-audio');
+        expect(mockRes.status).toHaveBeenCalledWith(200);
+    });
+
+    test('Use existing is refused if that file is not really in the folder with that name', async () => {
+        const {processRequest} = require('../src/controllers/fileController');
+        googleDriveService.findFilesByName.mockResolvedValue([]);
+        const audioFile = {size: 5000, filepath: '/tmp/a.mp3', originalFilename: 'a.mp3'};
+        await processRequest(mockRes, audioFile, 'Ann', 'Hope', 'd', null, false, '2026-12-26T11:00', {audioId: 'someone-elses-file'});
+        expect(googleDriveService.uploadFile).not.toHaveBeenCalled();
+        expect(googleDriveService.shareFile).not.toHaveBeenCalled();
+        expect(mockRes.status).toHaveBeenCalledWith(500);
+    });
+
+    test('Upload (no existing id) still uploads a new copy', async () => {
+        const {processRequest} = require('../src/controllers/fileController');
+        const audioFile = {size: 5000, filepath: '/tmp/a.mp3', originalFilename: 'a.mp3'};
+        await processRequest(mockRes, audioFile, 'Ann', 'Hope', 'd', null, false, '2026-12-26T11:00', {});
+        expect(googleDriveService.uploadFile).toHaveBeenCalled();
+    });
+});
