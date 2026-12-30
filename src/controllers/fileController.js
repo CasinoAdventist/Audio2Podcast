@@ -9,6 +9,7 @@ const {Feed} = require('../feed');
 const {Episode} = require('../episode');
 const {getAudioDurationInSeconds} = require('get-audio-duration');
 const fs = require('fs').promises;
+const {createReporter, friendlyError} = require('../progress');
 
 exports.uploadAudio = async (req, res) => {
     try {
@@ -21,7 +22,8 @@ exports.uploadAudio = async (req, res) => {
 
             const pdfFile = (files.pdf?.[0]?.size > 0) ? files.pdf[0] : null;
             const audioFile = (files.audio?.[0]?.size > 0) ? files.audio[0] : null;
-            await processRequest(res, audioFile, fields.speaker[0], fields.title[0], fields.description[0], pdfFile);
+            const stream = (req.headers?.accept || '').includes('application/x-ndjson');
+            await processRequest(res, audioFile, fields.speaker?.[0], fields.title?.[0], fields.description?.[0], pdfFile, stream);
         });
     } catch (error) {
         console.error(error);
@@ -29,53 +31,85 @@ exports.uploadAudio = async (req, res) => {
     }
 };
 
-const processRequest = async (res, audioFile, speaker, sermonTitle, description, pdfFile = null) => {
+const processRequest = async (res, audioFile, speaker, sermonTitle, description, pdfFile = null, stream = false) => {
     if (!speaker || !sermonTitle) {
         return res.status(400).send('Speaker and title are required.');
     }
     if (!audioFile) {
         return res.status(400).send('No file uploaded.');
     }
-    const now = new Date();
-    const datePart = `${now.getFullYear()}-${leftPad(now.getMonth() + 1, 2, '0')}-${leftPad(now.getDate(), 2, '0')}`;
-    const newFileName = `${datePart} ${speaker} - ${sermonTitle}.mp3`;
+    const report = createReporter(res, stream);
+    const mb = bytes => (bytes / 1048576).toFixed(1);
+    try {
+        const now = new Date();
+        const datePart = `${now.getFullYear()}-${leftPad(now.getMonth() + 1, 2, '0')}-${leftPad(now.getDate(), 2, '0')}`;
+        const newFileName = `${datePart} ${speaker} - ${sermonTitle}.mp3`;
 
-    const auth = await authenticate();
+        report.progress(1);
+        report.log('Recording received by the app. Checking the Google sign-in...');
+        const auth = await authenticate();
 
-    await fetchLatestChanges(appConfig.feedRepo, appConfig.feedBranch);
+        report.log('Getting the latest podcast list from GitHub, and reading the recording length...');
+        const size = audioFile.size;
+        const [, duration] = await Promise.all([
+            fetchLatestChanges(appConfig.feedRepo, appConfig.feedBranch),
+            getAudioDurationInSeconds(audioFile.filepath)
+        ]);
+        report.progress(5);
 
-    const size = audioFile.size;
+        // Upload the audio file to Google Drive (the slow step). Progress runs from 5% to 75%.
+        report.log(`Uploading the recording to Google Drive (${mb(size)} MB). This is the slow part...`);
+        let lastLogged = 0;
+        const driveResponse = await uploadFile(auth, audioFile.filepath, newFileName, sent => {
+            report.progress(5 + 70 * Math.min(1, sent / size));
+            const pct = Math.floor(100 * sent / size / 10) * 10;
+            if (pct > lastLogged && pct < 100) {
+                lastLogged = pct;
+                report.log(`  ...${pct}% of the recording uploaded`);
+            }
+        });
+        report.progress(75);
+        report.log('Recording uploaded. Making it available to podcast apps...');
+        const shareLink = await shareFile(auth, driveResponse);
+        report.progress(80);
 
-    const duration = await getAudioDurationInSeconds(audioFile.filepath);
+        // Optionally upload a PDF and append links to description
+        let finalDescription = description || '';
+        if (pdfFile) {
+            report.log(`Uploading the slides PDF (${mb(pdfFile.size)} MB)...`);
+            const pdfFileName = `${datePart} ${speaker} - ${sermonTitle}.pdf`;
+            const pdfFileId = await uploadPdf(auth, pdfFile.filepath, pdfFileName);
+            const pdfLinks = await sharePdf(auth, pdfFileId);
+            const pdfLinkText = `Please view the <a href="${pdfLinks.viewerLink}">presentation slides on Google Drive</a> or view the <a href="${pdfLinks.directLink}">PDF directly here</a>.`;
+            finalDescription = finalDescription ? `${finalDescription} ${pdfLinkText}` : pdfLinkText;
+            report.log('Slides uploaded.');
+        }
+        report.progress(88);
 
-    // Upload the audio file to Google Drive
-    const driveResponse = await uploadFile(auth, audioFile.filepath, newFileName);
-    const shareLink = await shareFile(auth, driveResponse);
+        report.log('Adding the new episode to the podcast list...');
+        const episodeTitle = `${speaker} - ${sermonTitle}`;
+        const episode = new Episode(episodeTitle, finalDescription, shareLink, size, duration);
+        const filePath = combinePath(appConfig.feedRepo, 'rss_feed.xml');
+        const feed = Feed.fromFile(filePath);
+        await feed.addEpisode(episode);
 
-    // Optionally upload a PDF and append links to description
-    let finalDescription = description || '';
-    if (pdfFile) {
-        const pdfFileName = `${datePart} ${speaker} - ${sermonTitle}.pdf`;
-        const pdfFileId = await uploadPdf(auth, pdfFile.filepath, pdfFileName);
-        const pdfLinks = await sharePdf(auth, pdfFileId);
-        const pdfLinkText = `Please view the <a href="${pdfLinks.viewerLink}">presentation slides on Google Drive</a> or view the <a href="${pdfLinks.directLink}">PDF directly here</a>.`;
-        finalDescription = finalDescription ? `${finalDescription} ${pdfLinkText}` : pdfLinkText;
+        const textToRemove = ' xmlns="http://www.w3.org/1999/xhtml"';
+        await removeTextFromFile(filePath, textToRemove);
+        report.progress(92);
+
+        report.log('Saving the change and sending it to GitHub...');
+        await commitChanges(appConfig.feedRepo, episodeTitle);
+        report.progress(95);
+        await pushChanges(appConfig.feedRepo);
+        report.progress(100);
+
+        console.log(`${new Date().toISOString()} File uploaded and RSS feed updated successfully.`);
+        report.log('All done. The episode is now in the podcast. (Podcast apps can take a little while to show it.)');
+        report.done('File uploaded and RSS feed updated successfully.');
+    } catch (error) {
+        console.error(`${new Date().toISOString()} Upload failed:`, error);
+        report.fail(friendlyError(error));
     }
-
-    const episodeTitle = `${speaker} - ${sermonTitle}`;
-    const episode = new Episode(episodeTitle, finalDescription, shareLink, size, duration);
-    const filePath = combinePath(appConfig.feedRepo, 'rss_feed.xml');
-    const feed = Feed.fromFile(filePath);
-    await feed.addEpisode(episode);
-
-    const textToRemove = ' xmlns="http://www.w3.org/1999/xhtml"';
-    await removeTextFromFile(filePath, textToRemove);
-
-    await commitChanges(appConfig.feedRepo, episodeTitle);
-    await pushChanges(appConfig.feedRepo);
-
-    console.log(`${new Date().toISOString()} File uploaded and RSS feed updated successfully.`);
-    res.status(200).send('File uploaded and RSS feed updated successfully.');
 };
 
 exports.listEntries = async (req, res) => {

@@ -36,8 +36,109 @@
         <label for="pdf">Presentation Slides (PDF, optional):</label>
         <input type="file" id="pdf" name="pdf" accept="application/pdf">
 
-        <button type="submit">Upload</button>
+        <button type="submit" id="uploadButton">Upload</button>
     </form>
+
+    <div id="progressPanel" hidden>
+        <div class="worm-track" id="wormTrack"><div class="worm-body" id="wormBody"></div></div>
+        <div id="progressPercent">0%</div>
+        <div id="progressLog" aria-live="polite"></div>
+        <div id="progressError" hidden></div>
+    </div>
+
+    <script>
+        const form = document.getElementById('uploadForm');
+        const button = document.getElementById('uploadButton');
+        const panel = document.getElementById('progressPanel');
+        const track = document.getElementById('wormTrack');
+        const body = document.getElementById('wormBody');
+        const percentEl = document.getElementById('progressPercent');
+        const logEl = document.getElementById('progressLog');
+        const errorEl = document.getElementById('progressError');
+
+        // The browser-to-app copy counts for the first 4% of the bar, the rest comes from the app.
+        const BROWSER_SHARE = 4;
+
+        function setPercent(p) {
+            p = Math.max(0, Math.min(100, Math.round(p)));
+            body.style.width = p + '%';
+            percentEl.textContent = p + '%';
+        }
+
+        function addLog(message) {
+            const time = new Date().toLocaleTimeString();
+            logEl.textContent += `[${time}] ${message}\n`;
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function showError(message) {
+            track.classList.add('failed');
+            errorEl.textContent = 'Something went wrong: ' + message;
+            errorEl.hidden = false;
+            addLog('STOPPED: ' + message);
+            button.disabled = false;
+        }
+
+        function handleLine(line) {
+            if (!line.trim()) return;
+            let msg;
+            try { msg = JSON.parse(line); } catch (e) { return; }
+            if (msg.type === 'log') addLog(msg.message);
+            else if (msg.type === 'progress') setPercent(BROWSER_SHARE + (100 - BROWSER_SHARE) * msg.percent / 100);
+            else if (msg.type === 'error') showError(msg.message);
+            else if (msg.type === 'done') {
+                setPercent(100);
+                track.classList.add('finished');
+                form.reset();
+                button.disabled = false;
+            }
+        }
+
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            button.disabled = true;
+            panel.hidden = false;
+            track.classList.remove('failed', 'finished');
+            errorEl.hidden = true;
+            logEl.textContent = '';
+            setPercent(0);
+            addLog('Sending the recording to the app...');
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '/api/files/upload');
+            xhr.setRequestHeader('Accept', 'application/x-ndjson');
+
+            xhr.upload.onprogress = e => {
+                if (e.lengthComputable) setPercent(BROWSER_SHARE * e.loaded / e.total);
+            };
+
+            let seen = 0;
+            let sawEnd = false;
+            const processText = final => {
+                const text = xhr.responseText;
+                const end = final ? text.length : text.lastIndexOf('\n') + 1;
+                if (end > seen) {
+                    text.slice(seen, end).split('\n').forEach(l => {
+                        if (l.includes('"type":"done"') || l.includes('"type":"error"')) sawEnd = true;
+                        handleLine(l);
+                    });
+                    seen = end;
+                }
+            };
+            xhr.onprogress = () => { if (xhr.status === 200) processText(false); };
+
+            xhr.onload = () => {
+                if (xhr.status === 200) {
+                    processText(true);
+                    if (!sawEnd) showError('The app stopped answering before it finished. Check the Terminal window, then try again.');
+                } else {
+                    showError(xhr.responseText || 'The app refused the upload.');
+                }
+            };
+            xhr.onerror = () => showError('Could not reach the app. Check it is still running in the Terminal window, then try again.');
+            xhr.send(new FormData(form));
+        });
+    </script>
 
 
     <div id="editSection">

@@ -58,9 +58,10 @@ async function authenticateCallback(code) {
  * @param {OAuth2Client} auth
  * @param {String} filePath
  * @param {String} fileName
+ * @param {(bytesSent: number) => void} [onProgress] Optional callback with the bytes uploaded so far.
  * @returns file ID
  */
-async function uploadFile(auth, filePath, fileName) {
+async function uploadFile(auth, filePath, fileName, onProgress) {
     const drive = google.drive({version: 'v3', auth});
     const fileMetadata = {
         name: fileName,
@@ -73,10 +74,13 @@ async function uploadFile(auth, filePath, fileName) {
     };
 
     try {
-        const response = await drive.files.create({
+        const params = {
             requestBody: fileMetadata,
             media: media
-        });
+        };
+        const response = onProgress
+            ? await drive.files.create(params, {onUploadProgress: evt => onProgress(evt.bytesRead)})
+            : await drive.files.create(params);
         return response.data.id;
     } catch (error) {
         throw new Error('Error uploading file: ' + error.message);
@@ -88,9 +92,10 @@ async function uploadFile(auth, filePath, fileName) {
  * @param {OAuth2Client} auth
  * @param {String} filePath
  * @param {String} fileName
+ * @param {(bytesSent: number) => void} [onProgress] Optional callback with the bytes uploaded so far.
  * @returns file ID
  */
-async function uploadPdf(auth, filePath, fileName) {
+async function uploadPdf(auth, filePath, fileName, onProgress) {
     const drive = google.drive({version: 'v3', auth});
     const fileMetadata = {
         name: fileName,
@@ -103,10 +108,13 @@ async function uploadPdf(auth, filePath, fileName) {
     };
 
     try {
-        const response = await drive.files.create({
+        const params = {
             requestBody: fileMetadata,
             media: media
-        });
+        };
+        const response = onProgress
+            ? await drive.files.create(params, {onUploadProgress: evt => onProgress(evt.bytesRead)})
+            : await drive.files.create(params);
         return response.data.id;
     } catch (error) {
         throw new Error('Error uploading PDF: ' + error.message);

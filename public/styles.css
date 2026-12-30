@@ -43,3 +43,93 @@ button {
 button:hover {
     background-color: #4cae4c;
 }
+/* Upload progress dialog */
+#progressPanel {
+    background: #fff;
+    padding: 20px;
+    margin-top: 20px;
+    border-radius: 5px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+}
+
+#progressPanel[hidden] {
+    display: none;
+}
+
+.worm-track {
+    position: relative;
+    height: 28px;
+    background: #e6e6e6;
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+.worm-body {
+    position: relative;
+    height: 100%;
+    width: 0;
+    min-width: 28px;
+    border-radius: 14px;
+    background: repeating-linear-gradient(-45deg, #5cb85c 0 12px, #7fd07f 12px 24px);
+    background-size: 34px 34px;
+    animation: worm-crawl 0.8s linear infinite;
+    transition: width 0.4s ease;
+}
+
+.worm-body::after {
+    content: "";
+    position: absolute;
+    right: 7px;
+    top: 7px;
+    width: 7px;
+    height: 7px;
+    background: #222;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px #fff;
+}
+
+.worm-track.finished .worm-body {
+    animation: none;
+    background: #4cae4c;
+}
+
+.worm-track.failed .worm-body {
+    animation: none;
+    background: #d9534f;
+}
+
+@keyframes worm-crawl {
+    from { background-position: 0 0; }
+    to { background-position: 34px 0; }
+}
+
+#progressPercent {
+    margin: 8px 0;
+    font-weight: bold;
+}
+
+#progressLog {
+    height: 160px;
+    overflow-y: auto;
+    background: #fafafa;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 8px;
+    font-family: Menlo, Consolas, monospace;
+    font-size: 13px;
+    white-space: pre-wrap;
+}
+
+#progressError {
+    margin-top: 12px;
+    padding: 10px;
+    background: #fdecea;
+    border: 1px solid #d9534f;
+    border-radius: 4px;
+    color: #a94442;
+    font-weight: bold;
+}
+
+#progressError[hidden] {
+    display: none;
+}
