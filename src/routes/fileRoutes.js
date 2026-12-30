@@ -13,6 +13,9 @@ router.get('/entries', fileController.listEntries);
 // Route for updating an existing feed entry by GUID
 router.put('/entries/:guid', fileController.updateEntry);
 
+// Route for checking that an episode's audio/slides links work
+router.post('/check-links', fileController.checkLinks);
+
 // Route for removing a feed entry by GUID (the audio file on Google Drive is kept)
 router.delete('/entries/:guid', fileController.deleteEntry);
 
