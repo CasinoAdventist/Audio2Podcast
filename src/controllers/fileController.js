@@ -189,6 +189,50 @@ const processUpdate = async (res, guid, title, description, pdfFile = null, pubD
     }
 };
 
+// Removes an episode from the feed and pushes the change. Streams progress like the upload does.
+exports.deleteEntry = async (req, res) => {
+    const stream = (req.headers?.accept || '').includes('application/x-ndjson');
+    await processDelete(res, req.params.guid, stream);
+};
+
+const processDelete = async (res, guid, stream = false) => {
+    if (!guid) {
+        return res.status(400).send('No episode was chosen.');
+    }
+    const report = createReporter(res, stream);
+    try {
+        const filePath = combinePath(appConfig.feedRepo, 'rss_feed.xml');
+        const feed = Feed.fromFile(filePath);
+
+        report.progress(5);
+        report.log('Getting the latest podcast list from GitHub...');
+        await fetchLatestChanges(appConfig.feedRepo, appConfig.feedBranch);
+        report.progress(30);
+
+        report.log('Removing the episode from the podcast list...');
+        await feed.deleteEpisode(guid);
+        const textToRemove = ' xmlns="http://www.w3.org/1999/xhtml"';
+        await removeTextFromFile(filePath, textToRemove);
+        report.progress(55);
+
+        report.log('Saving the change and sending it to GitHub...');
+        await commitChanges(appConfig.feedRepo, `Delete entry: ${guid}`);
+        report.progress(80);
+        await pushChanges(appConfig.feedRepo);
+        report.progress(100);
+
+        console.log(`${new Date().toISOString()} Entry ${guid} deleted from the RSS feed.`);
+        report.log('Done. The episode is removed from the podcast list. (Podcast apps can take a while to notice.)');
+        report.done('Entry deleted.');
+    } catch (error) {
+        console.error(`${new Date().toISOString()} Delete failed:`, error);
+        if (error.message && error.message.includes('not found')) {
+            return report.fail('That episode is no longer in the podcast list. Reload this page to see the current list.');
+        }
+        report.fail(friendlyError(error));
+    }
+};
+
 const combinePath = (path1, path2) => {
     return path1.replace(/\/$/, '') + '/' + path2.replace(/^\//, '');
 };
@@ -205,4 +249,5 @@ async function removeTextFromFile(filePath, textToRemove) {
 
 module.exports.processRequest = processRequest;
 module.exports.processUpdate = processUpdate;
+module.exports.processDelete = processDelete;
 module.exports.combinePath = combinePath;

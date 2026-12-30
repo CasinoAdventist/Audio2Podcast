@@ -140,3 +140,21 @@ describe('Feed.addEpisode', () => {
         expect(episodes[0].title).toBe('New Speaker - New Sermon');
     });
 });
+
+describe('Feed.deleteEpisode', () => {
+    test('removes only the chosen episode', async () => {
+        const tmpPath = makeTempFeed();
+        const feed = Feed.fromFile(tmpPath);
+
+        await feed.deleteEpisode('abc123-guid-1');
+
+        const episodes = await Feed.fromFile(tmpPath).getEpisodes();
+        expect(episodes.map(e => e.guid)).toEqual(['def456-guid-2']);
+        expect(fs.readFileSync(tmpPath, 'utf8')).toContain('<title>Test Church Sermons</title>');
+    });
+
+    test('throws when the episode is not in the feed', async () => {
+        const feed = Feed.fromFile(makeTempFeed());
+        await expect(feed.deleteEpisode('nope')).rejects.toThrow(/not found/);
+    });
+});

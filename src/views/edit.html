@@ -44,7 +44,10 @@
         #statusMsg.error { color: #c0392b; }
         textarea#editDescription { width: 100%; min-height: 120px; box-sizing: border-box; padding: 0.5rem; }
         .pdf-hint { font-size: 0.85rem; color: #666; margin-top: 0.2rem; margin-bottom: 0.4rem; }
-        .form-buttons { margin-top: 0.8rem; }
+        .form-buttons { margin-top: 0.8rem; display: flex; align-items: center; }
+        .form-buttons #deleteBtn { margin-left: auto; background: #d9534f; }
+        .form-buttons #deleteBtn:hover { background: #c9302c; }
+        #deleteLog { display: none; margin-top: 0.6rem; height: 110px; overflow-y: auto; background: #fafafa; border: 1px solid #ccc; border-radius: 4px; padding: 8px; font-family: Menlo, Consolas, monospace; font-size: 13px; white-space: pre-wrap; }
     </style>
 </head>
 <body>
@@ -52,6 +55,7 @@
     <p><a href="/">Back to Upload</a></p>
 
     <h2>Select an Entry to Edit</h2>
+    <div id="pageNotice" style="font-weight:bold; margin-bottom:0.8rem;"></div>
     <div id="loadingMsg">Loading entries...</div>
     <div id="entryList"></div>
 
@@ -86,7 +90,9 @@
         <div class="form-buttons">
             <button type="submit">Save Changes</button>
             <button type="button" id="cancelBtn" style="margin-left:0.5rem; background:#888;">Cancel</button>
+            <button type="button" id="deleteBtn">Delete</button>
         </div>
+        <div id="deleteLog" aria-live="polite"></div>
     </form>
 
     <script>
@@ -178,6 +184,8 @@
             const editForm = document.getElementById('editForm');
             document.getElementById('statusMsg').textContent = '';
             document.getElementById('statusMsg').className = '';
+            document.getElementById('deleteLog').style.display = 'none';
+            document.getElementById('pageNotice').textContent = '';
 
             // Move form to appear directly below the clicked entry
             clickedEl.parentNode.insertBefore(editForm, clickedEl.nextSibling);
@@ -228,6 +236,84 @@
                 statusMsg.textContent = 'Error: ' + err.message;
                 statusMsg.className = 'error';
             }
+        });
+
+        document.getElementById('deleteBtn').addEventListener('click', async () => {
+            const guid = document.getElementById('editGuid').value;
+            const title = document.getElementById('editTitle').value.trim() || 'this episode';
+            const statusMsg = document.getElementById('statusMsg');
+            const logEl = document.getElementById('deleteLog');
+            const deleteBtn = document.getElementById('deleteBtn');
+
+            if (!confirm(`Are you sure you want to delete "${title}" from the podcast?\n\n` +
+                'It will disappear from the podcast list. The audio file stays in Google Drive and is not deleted.')) {
+                return;
+            }
+
+            deleteBtn.disabled = true;
+            statusMsg.textContent = 'Deleting...';
+            statusMsg.className = '';
+            logEl.textContent = '';
+            logEl.style.display = 'block';
+            const addLog = msg => {
+                logEl.textContent += `[${new Date().toLocaleTimeString()}] ${msg}\n`;
+                logEl.scrollTop = logEl.scrollHeight;
+            };
+            let finished = false;
+            const handleLine = line => {
+                if (!line.trim()) return;
+                let m;
+                try { m = JSON.parse(line); } catch (e) { return; }
+                if (m.type === 'log') addLog(m.message);
+                else if (m.type === 'error') {
+                    finished = true;
+                    statusMsg.textContent = 'Something went wrong: ' + m.message;
+                    statusMsg.className = 'error';
+                    addLog('STOPPED: ' + m.message);
+                } else if (m.type === 'done') {
+                    finished = true;
+                    const notice = document.getElementById('pageNotice');
+                    notice.textContent = `Deleted "${title}". The audio file is still in Google Drive.`;
+                    notice.style.color = '#3a7d3a';
+                    statusMsg.textContent = '';
+                    entries = entries.filter(ep => ep.guid !== guid);
+                    document.getElementById('editForm').style.display = 'none';
+                    renderList();
+                }
+            };
+
+            try {
+                const res = await fetch(`/api/files/entries/${encodeURIComponent(guid)}`, {
+                    method: 'DELETE',
+                    headers: {'Accept': 'application/x-ndjson'}
+                });
+                if (!res.ok) {
+                    finished = true;
+                    statusMsg.textContent = 'Something went wrong: ' + (await res.text());
+                    statusMsg.className = 'error';
+                } else {
+                    const reader = res.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buffer = '';
+                    for (;;) {
+                        const {done, value} = await reader.read();
+                        if (done) break;
+                        buffer += decoder.decode(value, {stream: true});
+                        const lines = buffer.split('\n');
+                        buffer = lines.pop();
+                        lines.forEach(handleLine);
+                    }
+                    handleLine(buffer);
+                    if (!finished) {
+                        statusMsg.textContent = 'Something went wrong: the app stopped answering. Check the Terminal window, then reload this page.';
+                        statusMsg.className = 'error';
+                    }
+                }
+            } catch (err) {
+                statusMsg.textContent = 'Something went wrong: could not reach the app. Check it is still running in the Terminal window.';
+                statusMsg.className = 'error';
+            }
+            deleteBtn.disabled = false;
         });
 
         document.getElementById('cancelBtn').addEventListener('click', () => {
