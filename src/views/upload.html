@@ -231,7 +231,7 @@
             if (id === 'speaker') result = Validation.validateSpeaker(document.getElementById('speaker').value);
             else if (id === 'title') result = Validation.validateTitle(document.getElementById('title').value);
             else if (id === 'description') result = Validation.validateDescription(document.getElementById('description').value);
-            else if (id === 'pubDate') result = Validation.validateDate(document.getElementById('pubDate').value, offsetMinutes);
+            else if (id === 'pubDate') result = !document.getElementById('pubDate').value.trim() ? {ok: true} : Validation.validateDate(document.getElementById('pubDate').value, offsetMinutes);
             else if (id === 'audio') {
                 const f = fileOf('audio');
                 result = !f ? {ok: false, error: 'Please choose an MP3 or M4A audio file.'}
