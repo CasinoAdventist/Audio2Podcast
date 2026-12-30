@@ -181,8 +181,28 @@ async function shareFile(auth, fileId) {
     }
 }
 
+/**
+ * Finds files in the podcast Drive folder that have exactly this name (never lists the bin).
+ * @returns {Promise<Array<{id: string, name: string}>>}
+ */
+async function findFilesByName(auth, name) {
+    const drive = google.drive({version: 'v3', auth});
+    const safe = String(name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    try {
+        const res = await drive.files.list({
+            q: `name = '${safe}' and '${DRIVE_FOLDER_ID}' in parents and trashed = false`,
+            fields: 'files(id, name)',
+            pageSize: 10
+        });
+        return (res.data.files || []).map(f => ({id: f.id, name: f.name}));
+    } catch (error) {
+        throw new Error('Error looking in Google Drive: ' + error.message);
+    }
+}
+
 module.exports = {
     authenticate,
+    findFilesByName,
     generateAuthUrl,
     authenticateCallback,
     uploadFile,

@@ -1,6 +1,6 @@
 // FILE: /node-audio-upload-app/node-audio-upload-app/src/controllers/fileController.js
 
-const {uploadFile, shareFile, uploadPdf, sharePdf, authenticate} = require('../services/googleDriveService');
+const {uploadFile, shareFile, uploadPdf, sharePdf, authenticate, findFilesByName} = require('../services/googleDriveService');
 const {fetchLatestChanges, commitChanges, pushChanges} = require('../services/githubService');
 const appConfig = require('../../config/app.json');
 const formidable = require('formidable');
@@ -59,7 +59,8 @@ exports.uploadAudio = async (req, res) => {
             const pdfFile = (files.pdf?.[0]?.size > 0) ? files.pdf[0] : null;
             const audioFile = (files.audio?.[0]?.size > 0) ? files.audio[0] : null;
             const stream = (req.headers?.accept || '').includes('application/x-ndjson');
-            await processRequest(res, audioFile, fields.speaker?.[0], fields.title?.[0], fields.description?.[0], pdfFile, stream, fields.pubDate?.[0]);
+            const existing = {audioId: fields.useExistingAudio?.[0] || null, resourceId: fields.useExistingResource?.[0] || null};
+            await processRequest(res, audioFile, fields.speaker?.[0], fields.title?.[0], fields.description?.[0], pdfFile, stream, fields.pubDate?.[0], existing);
         });
     } catch (error) {
         console.error(error);
@@ -67,7 +68,7 @@ exports.uploadAudio = async (req, res) => {
     }
 };
 
-const processRequest = async (res, audioFile, speaker, sermonTitle, description, pdfFile = null, stream = false, dateLocal = undefined) => {
+const processRequest = async (res, audioFile, speaker, sermonTitle, description, pdfFile = null, stream = false, dateLocal = undefined, existing = {}) => {
     if (!speaker || !sermonTitle) {
         return res.status(400).send('Speaker and title are required.');
     }
@@ -121,32 +122,58 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
         ]);
         report.progress(5);
 
-        // Upload the audio file to Google Drive (the slow step). Progress runs from 5% to 75%.
-        report.log(`Uploading the recording to Google Drive (${mb(size)} MB). This is the slow part...`);
-        let lastLogged = 0;
-        const driveResponse = await uploadFile(auth, audioFile.filepath, newFileName, sent => {
-            report.progress(5 + 70 * Math.min(1, sent / size));
-            const pct = Math.floor(100 * sent / size / 10) * 10;
-            if (pct > lastLogged && pct < 100) {
-                lastLogged = pct;
-                report.log(`  ...${pct}% of the recording uploaded`);
+        // The person may have chosen "Use existing" for a file that is already in Drive. Check that
+        // the file really is in the podcast folder with this name before using it.
+        const confirmExisting = async (id, name) => {
+            if (!id) return null;
+            const found = await findFilesByName(auth, name);
+            if (!found.some(f => f.id === id)) {
+                throw new Error('The existing file could not be found in Google Drive any more. Please try the upload again.');
             }
-        }, mime);
+            return id;
+        };
+        const existingAudioId = await confirmExisting(existing.audioId, newFileName);
+
+        // Upload the audio file to Google Drive (the slow step). Progress runs from 5% to 75%.
+        let driveResponse;
+        if (existingAudioId) {
+            report.log('Using the recording that is already in Google Drive, so nothing is uploaded.');
+            driveResponse = existingAudioId;
+        } else {
+            report.log(`Uploading the recording to Google Drive (${mb(size)} MB). This is the slow part...`);
+            let lastLogged = 0;
+            driveResponse = await uploadFile(auth, audioFile.filepath, newFileName, sent => {
+                report.progress(5 + 70 * Math.min(1, sent / size));
+                const pct = Math.floor(100 * sent / size / 10) * 10;
+                if (pct > lastLogged && pct < 100) {
+                    lastLogged = pct;
+                    report.log(`  ...${pct}% of the recording uploaded`);
+                }
+            }, mime);
+            report.log('Recording uploaded.');
+        }
         report.progress(75);
-        report.log('Recording uploaded. Making it available to podcast apps...');
+        report.log('Making it available to podcast apps...');
         const shareLink = await shareFile(auth, driveResponse);
         report.progress(80);
 
         // Optionally upload a resources file and append links to the description
         let finalDescription = description || '';
         if (pdfFile) {
-            report.log(`Uploading the presentation resources file (${mb(pdfFile.size)} MB)...`);
             const pdfFileName = `${datePart} ${speaker} - ${sermonTitle}${resourceExtension(pdfFile)}`;
-            const pdfFileId = await uploadPdf(auth, pdfFile.filepath, pdfFileName, undefined, resourceMime(pdfFile));
+            const existingResourceId = await confirmExisting(existing.resourceId, pdfFileName);
+            let pdfFileId;
+            if (existingResourceId) {
+                report.log('Using the resources file that is already in Google Drive, so nothing is uploaded.');
+                pdfFileId = existingResourceId;
+            } else {
+                report.log(`Uploading the presentation resources file (${mb(pdfFile.size)} MB)...`);
+                pdfFileId = await uploadPdf(auth, pdfFile.filepath, pdfFileName, undefined, resourceMime(pdfFile));
+            }
             const pdfLinks = await sharePdf(auth, pdfFileId);
             const pdfLinkText = resourceSentence(pdfLinks);
             finalDescription = finalDescription ? `${finalDescription} ${pdfLinkText}` : pdfLinkText;
-            report.log('Resources uploaded.');
+            report.log('Resources ready.');
         }
         report.progress(88);
 
@@ -325,6 +352,38 @@ const processDelete = async (res, guid, stream = false) => {
             return report.fail('That episode is no longer in the podcast list. Reload this page to see the current list.');
         }
         report.fail(friendlyError(error));
+    }
+};
+
+// Before an upload: are files with the same names already in the Drive folder? Body:
+// {speaker, title, pubDate, audioName, resourceName}. Answers {audio, resource} with {id, name} or null.
+// This only looks. If anything is unclear it answers "none found", and the upload carries on as normal.
+exports.checkDuplicates = async (req, res) => {
+    const none = {audio: null, resource: null};
+    try {
+        const b = req.body || {};
+        const speaker = Validation.validateSpeaker(b.speaker);
+        const title = Validation.validateTitle(b.title);
+        let when = new Date();
+        if (b.pubDate) {
+            const d = Validation.validateDate(b.pubDate, configuredOffsetMinutes());
+            if (!d.ok) return res.json(none);
+            when = d.value;
+        }
+        if (!speaker.ok || !title.ok || !b.audioName) return res.json(none);
+        const datePart = toLocalInput(when).slice(0, 10);
+        const base = `${datePart} ${speaker.value} - ${title.value}`;
+        const auth = await authenticate();
+        const audioName = base + audioExtension({originalFilename: String(b.audioName)});
+        const [audio] = await findFilesByName(auth, audioName);
+        let resource = null;
+        if (b.resourceName) {
+            [resource] = await findFilesByName(auth, base + resourceExtension({originalFilename: String(b.resourceName)}));
+        }
+        res.json({audio: audio || null, resource: resource || null});
+    } catch (error) {
+        console.error(error);
+        res.json(none);
     }
 };
 
