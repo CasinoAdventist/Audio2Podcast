@@ -118,8 +118,8 @@
         });
     </script>
 
-    <h2>Add New Episode (Sermon, etc)</h2>
     <form id="uploadForm" action="/api/files/upload" method="POST" enctype="multipart/form-data" novalidate>
+        <h2>Add New Episode (Sermon, etc)</h2>
         <label for="speaker">Speaker Name <span class="counter" id="count-speaker"></span></label>
         <input type="text" id="speaker" name="speaker" required>
         <div class="field-error" id="err-speaker" hidden></div>
@@ -321,8 +321,6 @@
     </script>
 
 
-    <div id="editSection">
-        <a href="/edit">Edit Past Episodes</a>
-    </div>
+    <h2 id="editSection"><a href="/edit">Edit Past Episodes</a></h2>
 </body>
 </html>

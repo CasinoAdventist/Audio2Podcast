@@ -267,3 +267,16 @@ button.small {
     margin-left: 0.5em;
     vertical-align: middle;
 }
+
+/* Section headings inside boxes, and the Edit Past Episodes heading link */
+#uploadForm h2 {
+    margin: 0 0 14px;
+}
+
+h2#editSection {
+    margin-top: 40px;
+}
+
+h2#editSection a {
+    color: inherit;
+}
