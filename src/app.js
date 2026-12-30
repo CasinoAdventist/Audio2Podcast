@@ -4,6 +4,8 @@ const authRoutes = require('./routes/authRoutes');
 const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 3000;
+// Only this computer can reach the app (it has no password), which also avoids firewall pop-ups.
+const HOST = '127.0.0.1';
 
 // Middleware
 app.use((req, _res, next) => {
@@ -28,6 +30,6 @@ app.get('/edit', (req, res) => {
 });
 
 // Start the server
-app.listen(PORT, () => {
+app.listen(PORT, HOST, () => {
     console.log(`Server is running. Open http://localhost:${PORT} in a web browser.`);
 });

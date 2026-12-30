@@ -50,6 +50,10 @@ node-audio-upload-app
 
 ## Usage
 
+Easiest: double-click the launcher in the `launchers` folder (see `launchers/README.md`). It updates and starts the app and opens the page for you.
+
+Or from a terminal:
+
 1. Start the application:
    ```
    npm start
