@@ -43,6 +43,15 @@
         #statusMsg.success { color: #3a7d3a; }
         #statusMsg.error { color: #c0392b; }
         textarea#editDescription { width: 100%; min-height: 120px; box-sizing: border-box; padding: 0.5rem; }
+        #attachments { margin: 0.8rem 0; }
+        #attachmentList { list-style: none; padding: 0; margin: 0.3rem 0 0; }
+        #attachmentList li { margin: 0.35rem 0; }
+        .att-mark { display: inline-block; width: 1.4em; font-weight: bold; }
+        .att-ok { color: #2e9e2e; }
+        .att-bad { color: #d9534f; }
+        .att-wait { color: #888; }
+        .att-msg { display: block; margin-left: 1.4em; font-size: 0.85rem; color: #a94442; }
+        .att-msg.neutral { color: #666; }
         .pdf-hint { font-size: 0.85rem; color: #666; margin-top: 0.2rem; margin-bottom: 0.4rem; }
         .form-buttons { margin-top: 0.8rem; display: flex; align-items: center; }
         .form-buttons #deleteBtn { margin-left: auto; background: #d9534f; }
@@ -75,8 +84,16 @@
         <label for="editPubDate">Published Date</label>
         <input type="text" id="editPubDate" name="pubDate">
 
-        <label for="editTitle">Title</label>
+        <label for="editSpeaker">Speaker Name</label>
+        <input type="text" id="editSpeaker" name="speaker">
+
+        <label for="editTitle">Sermon Title</label>
         <input type="text" id="editTitle" name="title" required>
+
+        <div id="attachments">
+            <strong>Attachments</strong>
+            <ul id="attachmentList"></ul>
+        </div>
 
         <label for="editDescription">Description</label>
         <textarea id="editDescription" name="description"></textarea>
@@ -161,13 +178,94 @@
             });
         }
 
+        // Titles are stored as "Speaker - Sermon title". Split them for editing and join them again on save.
+        const SEPARATOR = ' - ';
+        function splitTitle(full) {
+            const i = (full || '').indexOf(SEPARATOR);
+            return i === -1 ? {speaker: '', title: full || ''} : {speaker: full.slice(0, i), title: full.slice(i + SEPARATOR.length)};
+        }
+        function joinTitle(speaker, title) {
+            return speaker ? `${speaker}${SEPARATOR}${title}` : title;
+        }
+
+        // Finds the Google Drive files an episode uses: the audio, and any slides linked in the description.
+        function findAttachments(entry) {
+            const list = [];
+            if (entry.enclosureUrl) list.push({label: 'Audio recording', kind: 'audio', urls: [entry.enclosureUrl]});
+            const doc = new DOMParser().parseFromString(entry.description || '', 'text/html');
+            const byId = new Map();
+            doc.querySelectorAll('a[href]').forEach(a => {
+                const href = a.getAttribute('href');
+                const m = href.match(/\/d\/([\w-]{10,})/) || href.match(/[?&]id=([\w-]{10,})/);
+                const key = m ? m[1] : href;
+                if (!byId.has(key)) {
+                    const att = {label: 'Presentation slides (PDF)', kind: 'pdf', urls: []};
+                    byId.set(key, att);
+                    list.push(att);
+                }
+                byId.get(key).urls.push(href);
+            });
+            return list;
+        }
+
+        let attachmentRun = 0;
+        async function checkAttachments(entry) {
+            const run = ++attachmentRun;
+            const ul = document.getElementById('attachmentList');
+            const items = findAttachments(entry);
+            ul.innerHTML = '';
+            if (items.length === 0) {
+                ul.innerHTML = '<li class="att-msg neutral">No audio or slides attached.</li>';
+                return;
+            }
+            const rows = items.map(item => {
+                const li = document.createElement('li');
+                li.innerHTML = '<span class="att-mark att-wait">&hellip;</span><span class="att-label"></span><span class="att-msg" hidden></span>';
+                li.querySelector('.att-label').textContent = item.label + ' (checking...)';
+                ul.appendChild(li);
+                return li;
+            });
+            try {
+                const res = await fetch('/api/files/check-links', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({links: items.map(it => ({url: it.urls[0], kind: it.kind}))})
+                });
+                const data = await res.json();
+                if (run !== attachmentRun) return; // a different entry was opened meanwhile
+                items.forEach((item, i) => {
+                    const r = data.results[i] || {ok: false, message: 'This link could not be checked.'};
+                    const mark = rows[i].querySelector('.att-mark');
+                    const msg = rows[i].querySelector('.att-msg');
+                    rows[i].querySelector('.att-label').textContent = item.label;
+                    if (r.ok === true) {
+                        mark.textContent = '\u2713'; mark.className = 'att-mark att-ok';
+                    } else if (r.ok === null) {
+                        mark.textContent = '?'; mark.className = 'att-mark att-wait';
+                        msg.textContent = r.message; msg.className = 'att-msg neutral'; msg.hidden = false;
+                    } else {
+                        mark.textContent = '\u2717'; mark.className = 'att-mark att-bad';
+                        msg.textContent = r.message; msg.hidden = false;
+                    }
+                });
+            } catch (err) {
+                if (run !== attachmentRun) return;
+                rows.forEach((li, i) => {
+                    li.querySelector('.att-mark').textContent = '?';
+                    li.querySelector('.att-label').textContent = items[i].label + ' (could not check: the app is not responding)';
+                });
+            }
+        }
+
         function openEditForm(index, clickedEl) {
             document.querySelectorAll('.entry-item').forEach(el => el.classList.remove('selected'));
             clickedEl.classList.add('selected');
 
             const entry = entries[index];
             document.getElementById('editGuid').value = entry.guid;
-            document.getElementById('editTitle').value = entry.title;
+            const parts = splitTitle(entry.title);
+            document.getElementById('editSpeaker').value = parts.speaker;
+            document.getElementById('editTitle').value = parts.title;
             document.getElementById('editDescription').value = entry.description;
             document.getElementById('editPdf').value = '';
             document.getElementById('editPubDate').value = entry.pubDate || '';
@@ -187,6 +285,8 @@
             document.getElementById('deleteLog').style.display = 'none';
             document.getElementById('pageNotice').textContent = '';
 
+            checkAttachments(entry);
+
             // Move form to appear directly below the clicked entry
             clickedEl.parentNode.insertBefore(editForm, clickedEl.nextSibling);
             editForm.style.display = 'block';
@@ -201,7 +301,8 @@
             statusMsg.className = '';
 
             const formData = new FormData();
-            formData.append('title', document.getElementById('editTitle').value.trim());
+            const fullTitle = joinTitle(document.getElementById('editSpeaker').value.trim(), document.getElementById('editTitle').value.trim());
+            formData.append('title', fullTitle);
             formData.append('description', document.getElementById('editDescription').value);
             formData.append('pubDate', document.getElementById('editPubDate').value.trim());
             const pdfInput = document.getElementById('editPdf');
@@ -218,7 +319,7 @@
                 if (res.ok) {
                     statusMsg.textContent = text;
                     statusMsg.className = 'success';
-                    const title = document.getElementById('editTitle').value.trim();
+                    const title = fullTitle;
                     const description = document.getElementById('editDescription').value;
                     const pubDate = document.getElementById('editPubDate').value.trim();
                     const idx = entries.findIndex(ep => ep.guid === guid);
@@ -240,7 +341,7 @@
 
         document.getElementById('deleteBtn').addEventListener('click', async () => {
             const guid = document.getElementById('editGuid').value;
-            const title = document.getElementById('editTitle').value.trim() || 'this episode';
+            const title = joinTitle(document.getElementById('editSpeaker').value.trim(), document.getElementById('editTitle').value.trim()) || 'this episode';
             const statusMsg = document.getElementById('statusMsg');
             const logEl = document.getElementById('deleteLog');
             const deleteBtn = document.getElementById('deleteBtn');

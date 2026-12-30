@@ -10,6 +10,7 @@ const {Episode} = require('../episode');
 const {getAudioDurationInSeconds} = require('get-audio-duration');
 const fs = require('fs').promises;
 const {createReporter, friendlyError} = require('../progress');
+const {checkLink} = require('../services/linkChecker');
 
 exports.uploadAudio = async (req, res) => {
     try {
@@ -230,6 +231,25 @@ const processDelete = async (res, guid, stream = false) => {
             return report.fail('That episode is no longer in the podcast list. Reload this page to see the current list.');
         }
         report.fail(friendlyError(error));
+    }
+};
+
+// Checks that attachment links (audio and slides) for an episode work. Body: {links: [{url, kind}]}
+exports.checkLinks = async (req, res) => {
+    try {
+        const links = Array.isArray(req.body?.links) ? req.body.links.slice(0, 10) : [];
+        const results = await Promise.all(links.map(async ({url, kind}) => {
+            try {
+                return {url, ...(await checkLink(String(url), kind === 'pdf' ? 'pdf' : 'audio'))};
+            } catch (error) {
+                console.error(error);
+                return {url, ok: false, message: 'This link could not be checked.'};
+            }
+        }));
+        res.json({results});
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({results: []});
     }
 };
 
