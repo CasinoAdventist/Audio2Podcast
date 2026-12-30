@@ -45,4 +45,28 @@ function seasonOf(date, offsetMinutes = configuredOffsetMinutes()) {
     return parts(date, offsetMinutes).year;
 }
 
-module.exports = {configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput, seasonOf};
+/** "2026-12-26T11:00" style text for a time given as clock milliseconds (a Date whose UTC fields are the clock reading). */
+function clockToLocalInput(clockMs) {
+    const d = new Date(clockMs);
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/** The default date for a new episode: the most recent Saturday at 11:00 (today, if it is Saturday, even before 11:00). */
+function lastSaturdayAt11(now = new Date(), offsetMinutes = configuredOffsetMinutes()) {
+    const clock = new Date(now.getTime() + offsetMinutes * 60000);
+    const daysBack = (clock.getUTCDay() + 1) % 7; // Saturday 0, Sunday 1, ... Friday 6
+    return clockToLocalInput(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth(), clock.getUTCDate() - daysBack, 11, 0));
+}
+
+/** Today at 11:00 in the feed's time zone. */
+function todayAt11(now = new Date(), offsetMinutes = configuredOffsetMinutes()) {
+    const clock = new Date(now.getTime() + offsetMinutes * 60000);
+    return {value: clockToLocalInput(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth(), clock.getUTCDate(), 11, 0))};
+}
+
+/** The latest time the date box accepts: the last minute of today. */
+function endOfToday(now = new Date(), offsetMinutes = configuredOffsetMinutes()) {
+    return toLocalInput(now, offsetMinutes).slice(0, 10) + 'T23:59';
+}
+
+module.exports = {lastSaturdayAt11, todayAt11, endOfToday, configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput, seasonOf};

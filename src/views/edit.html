@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edit Feed Entries</title>
+    <title>Edit Past Episodes</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/validation.js"></script>
     <script src="/form-checks.js"></script>
@@ -62,7 +62,7 @@
     </style>
 </head>
 <body>
-    <h1>Edit Feed Entries</h1>
+    <h1>Edit Past Episodes</h1>
     <p><a href="/">Back to Upload</a></p>
 
     <h2>Select an Entry to Edit</h2>
@@ -128,7 +128,7 @@
         fetch('/api/files/settings').then(r => r.json()).then(st => {
             offsetMinutes = Validation.parseOffset(st.utcOffset);
             document.getElementById('editZoneLabel').textContent = `(${st.utcOffset})`;
-            document.getElementById('editPubDate').max = st.nowLocal;
+            document.getElementById('editPubDate').max = st.maxLocal;
         }).catch(() => {});
 
         // Checks every box on the form, showing problems next to each one. Returns true if all are fine.

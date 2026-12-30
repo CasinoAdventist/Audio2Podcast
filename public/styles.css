@@ -260,3 +260,10 @@ textarea.invalid {
     font-size: 0.85em;
     margin: -14px 0 14px;
 }
+
+button.small {
+    padding: 3px 10px;
+    font-size: 0.8em;
+    margin-left: 0.5em;
+    vertical-align: middle;
+}
