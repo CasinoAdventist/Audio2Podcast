@@ -9,6 +9,9 @@ const {OAuth2Client} = require('google-auth-library');
 const CREDENTIALS_PATH = path.join(__dirname, '../../config/google_app.json');
 const TOKEN_PATH = path.join(__dirname, '../../config/token.json');
 
+// Google Drive folder (Casino) that audio and PDF files are uploaded into.
+const DRIVE_FOLDER_ID = process.env.DRIVE_FOLDER_ID || '1vKpgtToyNjGj6pD8hH04NF3fFlV21JHZ';
+
 async function authenticate() {
     const credentials = JSON.parse(fs.readFileSync(CREDENTIALS_PATH));
     const {client_secret, client_id, redirect_uris} = credentials.installed;
@@ -62,7 +65,7 @@ async function uploadFile(auth, filePath, fileName) {
     const fileMetadata = {
         name: fileName,
         mimeType: 'audio/mpeg',
-        parents: ['1eQYwSa8D7852nJG-LFVVAIGsiYU6ct0W']
+        parents: [DRIVE_FOLDER_ID]
     };
     const media = {
         mimeType: 'audio/mpeg',
@@ -92,7 +95,7 @@ async function uploadPdf(auth, filePath, fileName) {
     const fileMetadata = {
         name: fileName,
         mimeType: 'application/pdf',
-        parents: ['1eQYwSa8D7852nJG-LFVVAIGsiYU6ct0W']
+        parents: [DRIVE_FOLDER_ID]
     };
     const media = {
         mimeType: 'application/pdf',

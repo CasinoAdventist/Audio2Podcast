@@ -1,0 +1,4 @@
+{
+    "feedRepo": "/path/to/local/clone/of/CasinoAdventist/Podcast",
+    "feedBranch": "main"
+}

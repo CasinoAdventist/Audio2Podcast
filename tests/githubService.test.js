@@ -20,7 +20,7 @@ describe('githubService.fetchLatestChanges', () => {
         const result = await fetchLatestChanges('/repo');
 
         expect(simpleGit).toHaveBeenCalledWith('/repo');
-        expect(mockGit.checkout).toHaveBeenCalledWith('master');
+        expect(mockGit.checkout).toHaveBeenCalledWith('main');
         expect(mockGit.reset).toHaveBeenCalledWith('hard');
         expect(mockGit.pull).toHaveBeenCalled();
         expect(result).toEqual({ summary: { changes: 0 } });

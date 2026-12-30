@@ -68,5 +68,6 @@ src/main/default/lwc/ovcLogDetailView/*
 **.tsbuildinfo
 !build/locf
 
-config/
+config/*
+!config/*.example.json
 tmpclaude*
