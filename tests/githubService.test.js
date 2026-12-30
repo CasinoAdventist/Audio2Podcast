@@ -89,3 +89,11 @@ describe('githubService.pushChanges', () => {
         await expect(pushChanges('/repo')).rejects.toThrow('Error pushing changes: Authentication failed');
     });
 });
+
+describe('githubService.checkPushAccess', () => {
+    test('reports a missing folder without calling git', async () => {
+        const { checkPushAccess } = require('../src/services/githubService');
+        const result = await checkPushAccess('/definitely/not/a/real/folder');
+        expect(result).toEqual({ ok: false, reason: 'missing-folder' });
+    });
+});
