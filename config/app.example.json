@@ -1,4 +1,5 @@
 {
     "feedRepo": "/path/to/local/clone/of/CasinoAdventist/Podcast",
-    "feedBranch": "main"
+    "feedBranch": "main",
+    "utcOffset": "+10:00"
 }

@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Feed Entries</title>
     <link rel="stylesheet" href="/styles.css">
+    <script src="/validation.js"></script>
+    <script src="/form-checks.js"></script>
     <style>
         #entryList { margin-bottom: 1.5rem; }
         .entry-item {
@@ -69,7 +71,7 @@
     <div id="entryList"></div>
 
     <!-- Form is moved inline after the selected entry by JS -->
-    <form id="editForm" enctype="multipart/form-data">
+    <form id="editForm" enctype="multipart/form-data" novalidate>
         <input type="hidden" id="editGuid">
 
         <div id="editAudioInfo" style="display:none;">
@@ -81,25 +83,30 @@
             <span id="editDuration"></span>
         </div>
 
-        <label for="editPubDate">Published Date</label>
-        <input type="text" id="editPubDate" name="pubDate">
+        <label for="editPubDate">Date and time <span id="editZoneLabel"></span></label>
+        <input type="datetime-local" id="editPubDate" name="pubDate">
+        <div class="field-error" id="err-editPubDate" hidden></div>
 
-        <label for="editSpeaker">Speaker Name</label>
+        <label for="editSpeaker">Speaker Name <span class="counter" id="count-editSpeaker"></span></label>
         <input type="text" id="editSpeaker" name="speaker">
+        <div class="field-error" id="err-editSpeaker" hidden></div>
 
-        <label for="editTitle">Sermon Title</label>
+        <label for="editTitle">Sermon Title <span class="counter" id="count-editTitle"></span></label>
         <input type="text" id="editTitle" name="title" required>
+        <div class="field-error" id="err-editTitle" hidden></div>
 
         <div id="attachments">
             <strong>Attachments</strong>
             <ul id="attachmentList"></ul>
         </div>
 
-        <label for="editDescription">Description</label>
+        <label for="editDescription">Description <span class="counter" id="count-editDescription"></span></label>
         <textarea id="editDescription" name="description"></textarea>
+        <div class="field-error" id="err-editDescription" hidden></div>
 
         <label for="editPdf">Presentation Slides (PDF, optional):</label>
         <input type="file" id="editPdf" name="pdf" accept="application/pdf">
+        <div class="field-error" id="err-editPdf" hidden></div>
         <p class="pdf-hint">If a PDF is selected, links to the Google Drive viewer and direct download will be appended to the description.</p>
 
         <div id="statusMsg"></div>
@@ -114,6 +121,39 @@
 
     <script>
         let entries = [];
+        const {fieldError, liveCounter} = FormChecks;
+        let offsetMinutes = 600;
+        let initialDate = '';
+
+        fetch('/api/files/settings').then(r => r.json()).then(st => {
+            offsetMinutes = Validation.parseOffset(st.utcOffset);
+            document.getElementById('editZoneLabel').textContent = `(${st.utcOffset})`;
+            document.getElementById('editPubDate').max = st.nowLocal;
+        }).catch(() => {});
+
+        // Checks every box on the form, showing problems next to each one. Returns true if all are fine.
+        function checkEditForm() {
+            const results = {
+                editSpeaker: Validation.validateSpeaker(document.getElementById('editSpeaker').value, {required: false}),
+                editTitle: Validation.validateTitle(document.getElementById('editTitle').value),
+                editDescription: Validation.validateDescription(document.getElementById('editDescription').value),
+                editPubDate: Validation.validateDate(document.getElementById('editPubDate').value, offsetMinutes)
+            };
+            const pdf = document.getElementById('editPdf').files[0];
+            const pdfError = pdf ? Validation.validatePdfFile(pdf.name, pdf.size, pdf.type) : null;
+            results.editPdf = pdfError ? {ok: false, error: pdfError} : {ok: true};
+            // An episode that already has a date does not need it changed, so only a changed date is checked.
+            if (document.getElementById('editPubDate').value === initialDate) results.editPubDate = {ok: true};
+            Object.entries(results).forEach(([id, r]) => fieldError(id, r.ok ? '' : r.error));
+            return Object.values(results).every(r => r.ok);
+        }
+        ['editSpeaker', 'editTitle', 'editDescription', 'editPubDate', 'editPdf'].forEach(id =>
+            document.getElementById(id).addEventListener(id === 'editPdf' ? 'change' : 'input', checkEditForm));
+        const counters = [
+            liveCounter('editSpeaker', Validation.LIMITS.speakerMax, Validation.cleanLine),
+            liveCounter('editTitle', Validation.LIMITS.titleMax, Validation.cleanLine),
+            liveCounter('editDescription', Validation.LIMITS.description, v => Validation.cleanText(v).replace(/Please view the <a href="[^"]*">presentation slides on Google Drive<\/a> or view the <a href="[^"]*">PDF directly here<\/a>\./g, '').trim())
+        ];
 
         function formatDuration(seconds) {
             const total = parseInt(seconds, 10);
@@ -268,7 +308,10 @@
             document.getElementById('editTitle').value = parts.title;
             document.getElementById('editDescription').value = entry.description;
             document.getElementById('editPdf').value = '';
-            document.getElementById('editPubDate').value = entry.pubDate || '';
+            document.getElementById('editPubDate').value = entry.pubDateLocal || '';
+            initialDate = entry.pubDateLocal || '';
+            counters.forEach(update => update && update());
+            ['editSpeaker', 'editTitle', 'editDescription', 'editPubDate', 'editPdf'].forEach(id => fieldError(id, ''));
             document.getElementById('editDuration').textContent = formatDuration(entry.duration);
 
             const audioInfo = document.getElementById('editAudioInfo');
@@ -297,6 +340,11 @@
             const guid = document.getElementById('editGuid').value;
             const statusMsg = document.getElementById('statusMsg');
 
+            if (!checkEditForm()) {
+                statusMsg.textContent = 'Please fix the problems marked in red.';
+                statusMsg.className = 'error';
+                return;
+            }
             statusMsg.textContent = 'Saving...';
             statusMsg.className = '';
 
@@ -304,7 +352,8 @@
             const fullTitle = joinTitle(document.getElementById('editSpeaker').value.trim(), document.getElementById('editTitle').value.trim());
             formData.append('title', fullTitle);
             formData.append('description', document.getElementById('editDescription').value);
-            formData.append('pubDate', document.getElementById('editPubDate').value.trim());
+            const newDate = document.getElementById('editPubDate').value.trim();
+            if (newDate && newDate !== initialDate) formData.append('pubDate', newDate);
             const pdfInput = document.getElementById('editPdf');
             if (pdfInput.files.length > 0) {
                 formData.append('pdf', pdfInput.files[0]);
@@ -317,20 +366,21 @@
                 });
                 const text = await res.text();
                 if (res.ok) {
-                    statusMsg.textContent = text;
-                    statusMsg.className = 'success';
-                    const title = fullTitle;
-                    const description = document.getElementById('editDescription').value;
-                    const pubDate = document.getElementById('editPubDate').value.trim();
-                    const idx = entries.findIndex(ep => ep.guid === guid);
-                    if (idx !== -1) {
-                        entries[idx].title = title;
-                        entries[idx].description = description;
-                        entries[idx].pubDate = pubDate;
-                        renderList();
-                    }
+                    // Reload from the app so the list shows the new order, dates and seasons.
+                    const notice = document.getElementById('pageNotice');
+                    notice.textContent = 'Saved. ' + text;
+                    notice.style.color = '#3a7d3a';
+                    statusMsg.textContent = '';
+                    document.getElementById('editForm').style.display = 'none';
+                    await loadEntries();
                 } else {
-                    statusMsg.textContent = 'Error: ' + text;
+                    let shown = false;
+                    try {
+                        const errors = JSON.parse(text).errors || {};
+                        const ids = {speaker: 'editSpeaker', title: 'editTitle', description: 'editDescription', pubDate: 'editPubDate', pdf: 'editPdf'};
+                        Object.entries(errors).forEach(([key, msg]) => { fieldError(ids[key] || key, msg); shown = true; });
+                    } catch (e) { /* not a field problem */ }
+                    statusMsg.textContent = shown ? 'Please fix the problems marked in red.' : 'Error: ' + text;
                     statusMsg.className = 'error';
                 }
             } catch (err) {

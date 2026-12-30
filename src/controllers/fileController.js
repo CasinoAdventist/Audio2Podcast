@@ -4,27 +4,45 @@ const {uploadFile, shareFile, uploadPdf, sharePdf, authenticate} = require('../s
 const {fetchLatestChanges, commitChanges, pushChanges} = require('../services/githubService');
 const appConfig = require('../../config/app.json');
 const formidable = require('formidable');
-const leftPad = require('left-pad');
 const {Feed} = require('../feed');
 const {Episode} = require('../episode');
 const {getAudioDurationInSeconds} = require('get-audio-duration');
 const fs = require('fs').promises;
 const {createReporter, friendlyError} = require('../progress');
 const {checkLink} = require('../services/linkChecker');
+const Validation = require('../../public/validation');
+const {configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput} = require('../dateUtil');
+
+const MB = 1048576;
+const rejectInput = (res, errors) => res.status(400).json({errors});
+
+// Limits and the feed time zone, so the web pages use exactly the same rules as the server.
+exports.settings = (req, res) => {
+    const offset = configuredOffsetMinutes();
+    res.json({
+        limits: Validation.LIMITS,
+        utcOffset: offsetLabel(offset),
+        nowLocal: toLocalInput(new Date(), offset)
+    });
+};
 
 exports.uploadAudio = async (req, res) => {
     try {
-        const form = new formidable.IncomingForm({ allowEmptyFiles: true, minFileSize: 0 });
+        const maxBytes = (Validation.LIMITS.audioMB + Validation.LIMITS.pdfMB) * MB;
+        const form = new formidable.IncomingForm({ allowEmptyFiles: true, minFileSize: 0, maxFileSize: maxBytes, maxTotalFileSize: maxBytes });
         form.parse(req, async (err, fields, files) => {
             if (err != null) {
                 console.error(err);
+                if (err.code === 1009 || err.code === 1016) {
+                    return res.status(413).send('The files are too big. The limits are ' + Validation.LIMITS.audioMB + ' MB for the audio and ' + Validation.LIMITS.pdfMB + ' MB for the slides.');
+                }
                 return res.status(500).send('An error occurred while uploading the file. ' + err);
             }
 
             const pdfFile = (files.pdf?.[0]?.size > 0) ? files.pdf[0] : null;
             const audioFile = (files.audio?.[0]?.size > 0) ? files.audio[0] : null;
             const stream = (req.headers?.accept || '').includes('application/x-ndjson');
-            await processRequest(res, audioFile, fields.speaker?.[0], fields.title?.[0], fields.description?.[0], pdfFile, stream);
+            await processRequest(res, audioFile, fields.speaker?.[0], fields.title?.[0], fields.description?.[0], pdfFile, stream, fields.pubDate?.[0]);
         });
     } catch (error) {
         console.error(error);
@@ -32,18 +50,45 @@ exports.uploadAudio = async (req, res) => {
     }
 };
 
-const processRequest = async (res, audioFile, speaker, sermonTitle, description, pdfFile = null, stream = false) => {
+const processRequest = async (res, audioFile, speaker, sermonTitle, description, pdfFile = null, stream = false, dateLocal = undefined) => {
     if (!speaker || !sermonTitle) {
         return res.status(400).send('Speaker and title are required.');
     }
     if (!audioFile) {
         return res.status(400).send('No file uploaded.');
     }
+
+    // Check every input before doing any work, so nothing is uploaded when something is wrong.
+    const errors = {};
+    const speakerCheck = Validation.validateSpeaker(speaker);
+    if (!speakerCheck.ok) errors.speaker = speakerCheck.error;
+    const titleCheck = Validation.validateTitle(sermonTitle);
+    if (!titleCheck.ok) errors.title = titleCheck.error;
+    const descriptionCheck = Validation.validateDescription(description);
+    if (!descriptionCheck.ok) errors.description = descriptionCheck.error;
+    let pubDate = new Date();
+    if (dateLocal !== undefined && dateLocal !== '') {
+        const dateCheck = Validation.validateDate(dateLocal, configuredOffsetMinutes());
+        if (!dateCheck.ok) errors.pubDate = dateCheck.error;
+        else pubDate = dateCheck.value;
+    }
+    const audioError = Validation.validateAudioFile(audioFile.originalFilename, audioFile.size, audioFile.mimetype);
+    if (audioError) errors.audio = audioError;
+    if (pdfFile) {
+        const pdfError = Validation.validatePdfFile(pdfFile.originalFilename, pdfFile.size, pdfFile.mimetype);
+        if (pdfError) errors.pdf = pdfError;
+    }
+    if (Object.keys(errors).length > 0) {
+        return rejectInput(res, errors);
+    }
+    speaker = speakerCheck.value;
+    sermonTitle = titleCheck.value;
+    description = descriptionCheck.value;
+
     const report = createReporter(res, stream);
     const mb = bytes => (bytes / 1048576).toFixed(1);
     try {
-        const now = new Date();
-        const datePart = `${now.getFullYear()}-${leftPad(now.getMonth() + 1, 2, '0')}-${leftPad(now.getDate(), 2, '0')}`;
+        const datePart = toLocalInput(pubDate).slice(0, 10);
         const newFileName = `${datePart} ${speaker} - ${sermonTitle}.mp3`;
 
         report.progress(1);
@@ -89,7 +134,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
 
         report.log('Adding the new episode to the podcast list...');
         const episodeTitle = `${speaker} - ${sermonTitle}`;
-        const episode = new Episode(episodeTitle, finalDescription, shareLink, size, duration);
+        const episode = new Episode(episodeTitle, finalDescription, shareLink, size, duration, pubDate);
         const filePath = combinePath(appConfig.feedRepo, 'rss_feed.xml');
         const feed = Feed.fromFile(filePath);
         await feed.addEpisode(episode);
@@ -129,7 +174,7 @@ exports.listEntries = async (req, res) => {
 exports.updateEntry = async (req, res) => {
     try {
         const {guid} = req.params;
-        const form = new formidable.IncomingForm();
+        const form = new formidable.IncomingForm({maxFileSize: Validation.LIMITS.pdfMB * MB});
         form.parse(req, async (err, fields, files) => {
             if (err != null) {
                 console.error(err);
@@ -152,12 +197,43 @@ const processUpdate = async (res, guid, title, description, pdfFile = null, pubD
         return res.status(400).send('At least one field (title, description, pubDate, or PDF) must be provided.');
     }
 
+    // Check every input before doing any work.
+    const errors = {};
+    if (title) {
+        const sep = title.indexOf(' - ');
+        const speakerPart = sep === -1 ? '' : title.slice(0, sep);
+        const titlePart = sep === -1 ? title : title.slice(sep + 3);
+        const speakerCheck = Validation.validateSpeaker(speakerPart, {required: false});
+        if (!speakerCheck.ok) errors.speaker = speakerCheck.error;
+        const titleCheck = Validation.validateTitle(titlePart);
+        if (!titleCheck.ok) errors.title = titleCheck.error;
+        if (speakerCheck.ok && titleCheck.ok) {
+            title = speakerCheck.value ? `${speakerCheck.value} - ${titleCheck.value}` : titleCheck.value;
+        }
+    }
+    if (description !== undefined) {
+        const descriptionCheck = Validation.validateDescription(description);
+        if (!descriptionCheck.ok) errors.description = descriptionCheck.error;
+        else description = descriptionCheck.value;
+    }
+    if (pubDate !== undefined) {
+        const dateCheck = Validation.validateDate(pubDate, configuredOffsetMinutes());
+        if (!dateCheck.ok) errors.pubDate = dateCheck.error;
+        else pubDate = toRfc822(dateCheck.value);
+    }
+    if (pdfFile) {
+        const pdfError = Validation.validatePdfFile(pdfFile.originalFilename, pdfFile.size, pdfFile.mimetype);
+        if (pdfError) errors.pdf = pdfError;
+    }
+    if (Object.keys(errors).length > 0) {
+        return rejectInput(res, errors);
+    }
+
     let finalDescription = description;
 
     if (pdfFile) {
         const auth = await authenticate();
-        const now = new Date();
-        const datePart = `${now.getFullYear()}-${leftPad(now.getMonth() + 1, 2, '0')}-${leftPad(now.getDate(), 2, '0')}`;
+        const datePart = toLocalInput(new Date()).slice(0, 10);
         const pdfFileName = title ? `${datePart} ${title}.pdf` : `${datePart} ${guid}.pdf`;
         const pdfFileId = await uploadPdf(auth, pdfFile.filepath, pdfFileName);
         const pdfLinks = await sharePdf(auth, pdfFileId);

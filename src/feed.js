@@ -7,6 +7,44 @@ const {Episode} = require('./episode');
 const jsdom = require("jsdom");
 const { JSDOM } = jsdom;
 const pretty = require("pretty");
+const {toLocalInput, seasonOf, configuredOffsetMinutes} = require('./dateUtil');
+
+/**
+ * Serialises the feed as tidy XML, restoring the <?xml ...?> declaration that JSDOM drops.
+ */
+function serializeFeed(dom) {
+    const xml = pretty(dom.serialize());
+    return xml.startsWith('<?xml') ? xml : '<?xml version="1.0" encoding="UTF-8"?>\n' + xml;
+}
+
+/**
+ * Tidies a feed in memory: gives every episode an <itunes:season> (the year of its date)
+ * and puts the episodes in newest-first order. Episodes with the same date keep their order.
+ */
+function normalizeFeed(dom) {
+    const doc = dom.window.document;
+    const channel = doc.querySelector('channel');
+    if (!channel) return;
+    const offset = configuredOffsetMinutes();
+    const items = Array.from(channel.children).filter(c => c.tagName.toLowerCase() === 'item');
+    const keyed = items.map((item, index) => {
+        const time = Date.parse(item.querySelector('pubDate')?.textContent?.trim() || '');
+        if (!Number.isNaN(time)) {
+            let el = item.getElementsByTagName('itunes:season')[0];
+            if (!el) {
+                el = doc.createElement('itunes:season');
+                item.appendChild(el);
+            }
+            el.textContent = String(seasonOf(new Date(time), offset));
+        }
+        return {item, index, time: Number.isNaN(time) ? -Infinity : time};
+    });
+    const sorted = [...keyed].sort((a, b) => (b.time - a.time) || (a.index - b.index));
+    if (sorted.every((entry, i) => entry === keyed[i]) || items.length === 0) return;
+    const after = items[items.length - 1].nextSibling;
+    items.forEach(item => item.remove());
+    sorted.forEach(entry => channel.insertBefore(entry.item, after));
+}
 
 /**
  * Represents a feed of episodes.
@@ -33,10 +71,21 @@ class Feed {
         try {
             const feed = await JSDOM.fromFile(this.path);
             episode.appendToDom(feed);
-            await writeFile(this.path, pretty(feed.serialize()));
+            normalizeFeed(feed);
+        await writeFile(this.path, serializeFeed(feed));
         } catch (error) {
             console.error(error);
         }
+    }
+
+    /**
+     * Gives every episode a season (its year) and sorts the feed newest first, then saves it.
+     * @returns {Promise<void>}
+     */
+    async normalize() {
+        const feed = await JSDOM.fromFile(this.path);
+        normalizeFeed(feed);
+        await writeFile(this.path, serializeFeed(feed));
     }
 
     /**
@@ -57,7 +106,9 @@ class Feed {
             const enclosureUrl = enclosure?.getAttribute('url') || '';
             const durationEls = item.getElementsByTagName('itunes:duration');
             const duration = durationEls.length > 0 ? durationEls[0].textContent.trim() : '';
-            episodes.push({ guid, title, description, pubDate, enclosureUrl, duration });
+            const parsed = Date.parse(pubDate);
+            const pubDateLocal = Number.isNaN(parsed) ? '' : toLocalInput(new Date(parsed));
+            episodes.push({ guid, title, description, pubDate, pubDateLocal, enclosureUrl, duration });
         });
         return episodes;
     }
@@ -101,7 +152,8 @@ class Feed {
         if (!found) {
             throw new Error(`Episode with GUID ${guid} not found.`);
         }
-        await writeFile(this.path, pretty(feed.serialize()));
+        normalizeFeed(feed);
+        await writeFile(this.path, serializeFeed(feed));
     }
 
     /**
@@ -117,7 +169,8 @@ class Feed {
             throw new Error(`Episode with GUID ${guid} not found.`);
         }
         target.remove();
-        await writeFile(this.path, pretty(feed.serialize()));
+        normalizeFeed(feed);
+        await writeFile(this.path, serializeFeed(feed));
     }
 }
 

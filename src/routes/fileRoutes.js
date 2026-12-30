@@ -7,6 +7,9 @@ const fileController = require('../controllers/fileController');
 // Route for uploading audio files (and optional PDF attachment)
 router.post('/upload', fileController.uploadAudio);
 
+// Route for the input limits and time zone the pages should use
+router.get('/settings', fileController.settings);
+
 // Route for listing all feed entries
 router.get('/entries', fileController.listEntries);
 

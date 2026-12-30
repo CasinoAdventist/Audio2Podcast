@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Upload Audio Recording</title>
     <link rel="stylesheet" href="/styles.css">
+    <script src="/validation.js"></script>
+    <script src="/form-checks.js"></script>
 </head>
 <body>
     <h1>Upload Audio Recording</h1>
@@ -116,21 +118,31 @@
         });
     </script>
 
-    <form id="uploadForm" action="/api/files/upload" method="POST" enctype="multipart/form-data">
-        <label for="speaker">Speaker Name</label>
+    <form id="uploadForm" action="/api/files/upload" method="POST" enctype="multipart/form-data" novalidate>
+        <label for="speaker">Speaker Name <span class="counter" id="count-speaker"></span></label>
         <input type="text" id="speaker" name="speaker" required>
+        <div class="field-error" id="err-speaker" hidden></div>
 
-        <label for="title">Sermon Title</label>
+        <label for="title">Sermon Title <span class="counter" id="count-title"></span></label>
         <input type="text" id="title" name="title" required>
+        <div class="field-error" id="err-title" hidden></div>
 
-        <label for="description">Description</label>
-        <input type="text" id="description" name="description">
+        <label for="description">Description (optional) <span class="counter" id="count-description"></span></label>
+        <textarea id="description" name="description" rows="3"></textarea>
+        <div class="field-error" id="err-description" hidden></div>
 
-        <label for="audio">Audio File:</label>
-        <input type="file" id="audio" name="audio" accept="audio/*" required>
+        <label for="pubDate">Date and time <span id="zoneLabel"></span></label>
+        <input type="datetime-local" id="pubDate" name="pubDate" required>
+        <div class="field-hint">Defaults to now. It must be in the past.</div>
+        <div class="field-error" id="err-pubDate" hidden></div>
+
+        <label for="audio">Audio File (MP3):</label>
+        <input type="file" id="audio" name="audio" accept=".mp3,audio/mpeg" required>
+        <div class="field-error" id="err-audio" hidden></div>
 
         <label for="pdf">Presentation Slides (PDF, optional):</label>
-        <input type="file" id="pdf" name="pdf" accept="application/pdf">
+        <input type="file" id="pdf" name="pdf" accept="application/pdf,.pdf">
+        <div class="field-error" id="err-pdf" hidden></div>
 
         <button type="submit" id="uploadButton">Upload</button>
     </form>
@@ -186,12 +198,61 @@
                 setPercent(100);
                 track.classList.add('finished');
                 form.reset();
+                fetch('/api/files/settings').then(r => r.json()).then(st => { document.getElementById('pubDate').value = st.nowLocal; document.getElementById('pubDate').max = st.nowLocal; }).catch(() => {});
+                ['speaker', 'title', 'description'].forEach(id => document.getElementById(id).dispatchEvent(new Event('input')));
+                FIELDS.forEach(id => fieldError(id, ''));
                 button.disabled = false;
             }
         }
 
+        // ---- Input checks (the same rules the app applies again on its side) ----
+        const {fieldError, liveCounter} = FormChecks;
+        let offsetMinutes = 600;
+        const fileOf = id => document.getElementById(id).files[0];
+
+        function checkField(id) {
+            let result;
+            if (id === 'speaker') result = Validation.validateSpeaker(document.getElementById('speaker').value);
+            else if (id === 'title') result = Validation.validateTitle(document.getElementById('title').value);
+            else if (id === 'description') result = Validation.validateDescription(document.getElementById('description').value);
+            else if (id === 'pubDate') result = Validation.validateDate(document.getElementById('pubDate').value, offsetMinutes);
+            else if (id === 'audio') {
+                const f = fileOf('audio');
+                result = !f ? {ok: false, error: 'Please choose an MP3 audio file.'}
+                    : (e => e ? {ok: false, error: e} : {ok: true})(Validation.validateAudioFile(f.name, f.size, f.type));
+            } else if (id === 'pdf') {
+                const f = fileOf('pdf');
+                result = !f ? {ok: true} : (e => e ? {ok: false, error: e} : {ok: true})(Validation.validatePdfFile(f.name, f.size, f.type));
+            }
+            fieldError(id, result.ok ? '' : result.error);
+            return result.ok;
+        }
+        const FIELDS = ['speaker', 'title', 'description', 'pubDate', 'audio', 'pdf'];
+        FIELDS.forEach(id => {
+            const el = document.getElementById(id);
+            el.addEventListener(id === 'audio' || id === 'pdf' ? 'change' : 'input', () => checkField(id));
+        });
+        liveCounter('speaker', Validation.LIMITS.speakerMax, Validation.cleanLine);
+        liveCounter('title', Validation.LIMITS.titleMax, Validation.cleanLine);
+        liveCounter('description', Validation.LIMITS.description, v => Validation.cleanText(v));
+
+        // Learn the time zone and "now" from the app, and set the date box to now.
+        fetch('/api/files/settings').then(r => r.json()).then(s => {
+            offsetMinutes = Validation.parseOffset(s.utcOffset);
+            document.getElementById('zoneLabel').textContent = `(${s.utcOffset})`;
+            const box = document.getElementById('pubDate');
+            box.max = s.nowLocal;
+            if (!box.value) box.value = s.nowLocal;
+        }).catch(() => {});
+
         form.addEventListener('submit', event => {
             event.preventDefault();
+            const allGood = FIELDS.map(checkField).every(Boolean);
+            if (!allGood) {
+                const first = FIELDS.find(id => !document.getElementById('err-' + id).hidden);
+                if (first) document.getElementById(first).focus();
+                return;
+            }
             button.disabled = true;
             panel.hidden = false;
             track.classList.remove('failed', 'finished');
@@ -228,7 +289,17 @@
                     processText(true);
                     if (!sawEnd) showError('The app stopped answering before it finished. Check the Terminal window, then try again.');
                 } else {
-                    showError(xhr.responseText || 'The app refused the upload.');
+                    let shown = false;
+                    try {
+                        const errors = JSON.parse(xhr.responseText).errors || {};
+                        Object.entries(errors).forEach(([id, msg]) => { fieldError(id, msg); shown = true; });
+                    } catch (e) { /* not a field problem */ }
+                    if (shown) {
+                        panel.hidden = true;
+                        button.disabled = false;
+                    } else {
+                        showError(xhr.responseText || 'The app refused the upload.');
+                    }
                 }
             };
             xhr.onerror = () => showError('Could not reach the app. Check it is still running in the Terminal window, then try again.');
