@@ -4,17 +4,19 @@ jest.mock('../src/config', () => {
         github: {username: 'u', token: 'github_pat_oldoldoldoldoldold'}};
     return {state, get: () => state, update: fn => fn(state), masked: () => ({masked: true})};
 });
+jest.mock('../src/services/githubLogin', () => ({connectWithToken: jest.fn()}));
 const config = require('../src/config');
+const {connectWithToken} = require('../src/services/githubLogin');
 const {save} = require('../src/controllers/settingsController');
 
-const call = body => {
+const call = async body => {
     const res = {json: jest.fn(), status: jest.fn().mockReturnThis()};
-    save({headers: {host: 'localhost:3000'}, body}, res);
+    await save({headers: {host: 'localhost:3000'}, body}, res);
     return res;
 };
 
-test('blank or asterisk secrets keep the saved value', () => {
-    const res = call({google: {clientSecret: '********'}, github: {token: ''}, feedRepo: '/new'});
+test('blank or asterisk secrets keep the saved value', async () => {
+    const res = await call({google: {clientSecret: '********'}, github: {token: ''}, feedRepo: '/new'});
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ok: true}));
     expect(config.state.google.clientSecret).toBe('oldsecret');
     expect(config.state.github.token).toBe('github_pat_oldoldoldoldoldold');
@@ -22,21 +24,39 @@ test('blank or asterisk secrets keep the saved value', () => {
     expect(config.state.google.token).toEqual({a: 1});
 });
 
-test('a new secret replaces the old one; a new Google client signs Google out', () => {
-    call({google: {clientSecret: 'newsecret'}, github: {token: 'github_pat_newnewnewnewnewnew'}});
+test('a new secret replaces the old one; a new Google client signs Google out', async () => {
+    await call({google: {clientSecret: 'newsecret'}});
     expect(config.state.google.clientSecret).toBe('newsecret');
-    expect(config.state.github.token).toBe('github_pat_newnewnewnewnewnew');
     expect(config.state.google.token).toBeNull();
 });
 
-test('refuses requests that do not come from this computer', () => {
+test('refuses requests that do not come from this computer', async () => {
     const res = {json: jest.fn(), status: jest.fn().mockReturnThis()};
-    save({headers: {host: 'localhost:3000', origin: 'https://evil.example'}, body: {feedRepo: '/hack'}}, res);
+    await save({headers: {host: 'localhost:3000', origin: 'https://evil.example'}, body: {feedRepo: '/hack'}}, res);
     expect(res.status).toHaveBeenCalledWith(403);
     expect(config.state.feedRepo).not.toBe('/hack');
 });
 
-test('rejects a bad token or time zone', () => {
-    expect(call({github: {token: 'not a token'}}).json).toHaveBeenCalledWith(expect.objectContaining({ok: false}));
-    expect(call({utcOffset: 'abc'}).json).toHaveBeenCalledWith(expect.objectContaining({ok: false}));
+test('rejects a bad token or time zone', async () => {
+    expect((await call({github: {token: 'not a token'}})).json).toHaveBeenCalledWith(expect.objectContaining({ok: false}));
+    expect((await call({utcOffset: 'abc'})).json).toHaveBeenCalledWith(expect.objectContaining({ok: false}));
+});
+
+test('a new GitHub token is checked with GitHub and reported if refused', async () => {
+    connectWithToken.mockResolvedValueOnce({ok: false, reason: 'not-signed-in'});
+    const res = await call({github: {username: 'bob', token: 'github_pat_newnewnewnewnewnew'}});
+    expect(connectWithToken).toHaveBeenCalledWith(config.state.feedRepo, 'bob', 'github_pat_newnewnewnewnewnew');
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ok: false, message: expect.stringContaining('not saved')}));
+});
+
+test('a GitHub token that is accepted saves normally', async () => {
+    connectWithToken.mockResolvedValueOnce({ok: true});
+    const res = await call({github: {username: 'bob', token: 'github_pat_goodgoodgoodgoodgood'}});
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ok: true}));
+});
+
+test('leaving the GitHub token alone does not contact GitHub', async () => {
+    connectWithToken.mockClear();
+    await call({github: {username: config.state.github.username, token: '********'}});
+    expect(connectWithToken).not.toHaveBeenCalled();
 });
