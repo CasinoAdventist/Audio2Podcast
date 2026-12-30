@@ -278,6 +278,7 @@ The launcher updates the app every time you start it. If you ever need to do it 
 
 ```
 cd ~/Audio2Podcast        (Windows: cd C:\Audio2Podcast)
+git checkout -- package-lock.json
 git pull
 npm install
 ```
@@ -308,6 +309,9 @@ Apple and Spotify check and approve the feed, which can take a day or two. After
 
 **"command not found: node" or "node is not recognized"**
 Node.js is not installed, or the window was open when you installed it. Do Step 1, then close and reopen Terminal or Command Prompt.
+
+**`git pull` says "Your local changes to the following files would be overwritten ... package-lock.json"**
+This is harmless. Run `git checkout -- package-lock.json` and then `git pull` again. The launcher does this for you automatically.
 
 **The app crashes at start with something like "Cannot read properties of undefined (reading 'prototype')"**
 This happened with the very newest Node.js. Update the app (`git pull`, `npm install`). If it persists, install the **LTS** version of Node (Step 1).

@@ -42,10 +42,16 @@ fi
 
 if command -v git >/dev/null 2>&1 && [ -d .git ]; then
     echo "Checking for updates..."
+    # Getting things ready (below) can rewrite package-lock.json, which would block the next
+    # update. Put that one file back first. The config folder is never touched.
+    git checkout -- package-lock.json >/dev/null 2>&1
     if git pull --ff-only; then
         echo "Up to date."
     else
-        echo "(Could not update right now. Carrying on with the version already here.)"
+        echo
+        echo "(The update could not be applied this time. This is not a problem: the app will"
+        echo " start with the version already on this Mac. If it keeps happening, ask your"
+        echo " helper to run the update by hand.)"
     fi
     echo
 fi
