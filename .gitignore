@@ -70,4 +70,5 @@ src/main/default/lwc/ovcLogDetailView/*
 
 config/*
 !config/*.example.json
+!config/defaults.json
 tmpclaude*
