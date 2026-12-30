@@ -1,6 +1,7 @@
 // FILE: /node-audio-upload-app/node-audio-upload-app/src/controllers/fileController.js
 
 const { checkPushAccess } = require('../services/githubService');
+const { connectWithToken } = require('../services/githubLogin');
 const appConfig = require('../../config/app.json');
 const { authenticate, authenticateCallback, generateAuthUrl } = require('../services/googleDriveService');
 
@@ -61,5 +62,36 @@ exports.githubStatus = async (req, res) => {
     } catch (error) {
         console.error(error);
         res.json({ok: false, message: GITHUB_MESSAGES.other});
+    }
+};
+
+const LOGIN_MESSAGES = {
+    'missing-folder': GITHUB_MESSAGES['missing-folder'],
+    'no-remote': 'The podcast folder is not linked to GitHub. Clone the Podcast repo again with its https address.',
+    'not-https': 'The podcast folder was cloned with an ssh address, which does not use access tokens. Clone it again using the https address (https://github.com/...).',
+    'not-github': 'The podcast folder does not point at github.com, so the login was not saved. Nothing was sent anywhere.',
+    'not-signed-in': 'GitHub did not accept that username and token. Check you typed your GitHub username (not your email), that the token has not expired, and that it has "Contents: Read and write" access to the Podcast repo.',
+    'offline': GITHUB_MESSAGES['offline'],
+    'not-found': 'GitHub cannot find the Podcast repo with that login. Check the token was given access to the Podcast repo.',
+    'other': 'The login could not be checked. See the Terminal window for details.'
+};
+
+const isLocalRequest = req => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host || '');
+
+// Verifies and saves a GitHub username + access token for the podcast feed repo.
+exports.githubLogin = async (req, res) => {
+    // Only the person at this computer, using this page, may save a login.
+    const origin = req.headers.origin;
+    if (!isLocalRequest(req) || (origin && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin))) {
+        return res.status(403).json({ok: false, message: 'This request was refused because it did not come from this page.'});
+    }
+    try {
+        const {username, token} = req.body || {};
+        const result = await connectWithToken(appConfig.feedRepo, username, token);
+        if (result.ok) return res.json({ok: true});
+        res.json({ok: false, message: result.message || LOGIN_MESSAGES[result.reason] || LOGIN_MESSAGES.other});
+    } catch (error) {
+        console.error('GitHub login failed unexpectedly.');
+        res.json({ok: false, message: LOGIN_MESSAGES.other});
     }
 };
