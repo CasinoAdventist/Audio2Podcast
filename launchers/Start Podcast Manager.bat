@@ -46,9 +46,15 @@ where git >nul 2>nul
 if not errorlevel 1 (
     if exist ".git" (
         echo Checking for updates...
+        rem Getting things ready ^(below^) can rewrite package-lock.json, which would block the
+        rem next update. Put that one file back first. The config folder is never touched.
+        git checkout -- package-lock.json >nul 2>nul
         git pull --ff-only
         if errorlevel 1 (
-            echo ^(Could not update right now. Carrying on with the version already here.^)
+            echo.
+            echo ^(The update could not be applied this time. This is not a problem: the app will
+            echo  start with the version already on this computer. If it keeps happening, ask
+            echo  your helper to run the update by hand.^)
         ) else (
             echo Up to date.
         )
