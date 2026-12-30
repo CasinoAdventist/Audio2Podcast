@@ -5,6 +5,7 @@ const router = express.Router();
 const authController = require('../controllers/authController');
 
 // Route for authenticating with Google
+router.get('/status', authController.status);
 router.get('/google', authController.authenticate);
 router.get('/google/callback', authController.authenticateCallback);
 

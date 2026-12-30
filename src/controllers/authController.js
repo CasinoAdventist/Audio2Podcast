@@ -29,3 +29,15 @@ exports.authenticateCallback = async (req, res) => {
         res.status(500).send('An error occurred while authenticating.');
     }
 };
+
+
+// Reports whether a saved Google token exists and can still be used.
+exports.status = async (req, res) => {
+    try {
+        const auth = await authenticate();
+        await auth.getAccessToken(); // refreshes the token if needed; throws if revoked/expired
+        res.json({authenticated: true});
+    } catch (error) {
+        res.json({authenticated: false});
+    }
+};
