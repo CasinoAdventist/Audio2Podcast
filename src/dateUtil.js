@@ -58,6 +58,19 @@ function lastSaturdayAt11(now = new Date(), offsetMinutes = configuredOffsetMinu
     return clockToLocalInput(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth(), clock.getUTCDate() - daysBack, 11, 0));
 }
 
+/** The Saturday before today (never today) at 11:00, even when today is a Saturday. */
+function previousSaturdayAt11(now = new Date(), offsetMinutes = configuredOffsetMinutes()) {
+    const clock = new Date(now.getTime() + offsetMinutes * 60000);
+    const daysBack = ((clock.getUTCDay() + 1) % 7) || 7;
+    return clockToLocalInput(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth(), clock.getUTCDate() - daysBack, 11, 0));
+}
+
+/** Weekday name of today in the feed's time zone. */
+function todayName(now = new Date(), offsetMinutes = configuredOffsetMinutes()) {
+    const clock = new Date(now.getTime() + offsetMinutes * 60000);
+    return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][clock.getUTCDay()];
+}
+
 /** Today at 11:00 in the feed's time zone. */
 function todayAt11(now = new Date(), offsetMinutes = configuredOffsetMinutes()) {
     const clock = new Date(now.getTime() + offsetMinutes * 60000);
@@ -69,4 +82,4 @@ function endOfToday(now = new Date(), offsetMinutes = configuredOffsetMinutes())
     return toLocalInput(now, offsetMinutes).slice(0, 10) + 'T23:59';
 }
 
-module.exports = {lastSaturdayAt11, todayAt11, endOfToday, configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput, seasonOf};
+module.exports = {lastSaturdayAt11, previousSaturdayAt11, todayName, todayAt11, endOfToday, configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput, seasonOf};

@@ -1,4 +1,4 @@
-const {lastSaturdayAt11, todayAt11} = require('../src/dateUtil');
+const {lastSaturdayAt11, previousSaturdayAt11, todayName, todayAt11} = require('../src/dateUtil');
 
 // UTC+10 (600 minutes). 2026-12-26 is a Saturday.
 const at = iso => new Date(iso);
@@ -47,5 +47,18 @@ describe('endOfToday and the date rule', () => {
     });
     test('earlier days are fine', () => {
         expect(V.validateDate('2020-01-01T09:00', AEST, now).ok).toBe(true);
+    });
+});
+
+describe('previousSaturdayAt11 and todayName', () => {
+    test('on a Saturday it goes back a whole week', () => {
+        expect(previousSaturdayAt11(at('2026-12-26T03:00:00Z'), AEST)).toBe('2026-12-19T11:00');
+    });
+    test('on other days it is the most recent Saturday', () => {
+        expect(previousSaturdayAt11(at('2026-12-30T03:00:00Z'), AEST)).toBe('2026-12-26T11:00');
+        expect(previousSaturdayAt11(at('2026-12-27T03:00:00Z'), AEST)).toBe('2026-12-26T11:00');
+    });
+    test('todayName uses the feed time zone', () => {
+        expect(todayName(at('2026-12-29T20:00:00Z'), AEST)).toBe('Wednesday');
     });
 });
