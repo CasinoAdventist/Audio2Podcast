@@ -45,5 +45,5 @@ computer, so you can click **Cancel** (or Allow on private networks); it will st
 ## If something goes wrong
 
 - *"Node.js is not installed"*: install the LTS version from https://nodejs.org and try again.
-- *"config/app.json is missing"*: the setup step for the `config` folder has not been done on this computer.
+- *Page says something is not set*: open the **Settings** page (link on the main page) and fill it in.
 - *The page does not open*: open http://localhost:3000 yourself. If it still fails, copy the text in the launcher window and send it to whoever looks after the app.

@@ -1,0 +1,74 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+let dir;
+let config;
+beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'a2p-config-'));
+    process.env.A2P_CONFIG_DIR = dir;
+    jest.resetModules();
+    config = require('../src/config');
+});
+afterEach(() => {
+    delete process.env.A2P_CONFIG_DIR;
+    fs.rmSync(dir, {recursive: true, force: true});
+});
+
+const write = (name, data) => fs.writeFileSync(path.join(dir, name), typeof data === 'string' ? data : JSON.stringify(data));
+
+test('gives sensible defaults when nothing is saved', () => {
+    const c = config.get();
+    expect(c.feedBranch).toBe('main');
+    expect(c.google.redirectUri).toBe(config.DEFAULT_REDIRECT);
+    expect(c.google.token).toBeNull();
+});
+
+test('moves the old separate files into settings.json and removes them', () => {
+    write('app.json', {feedRepo: '/feed', feedBranch: 'main', utcOffset: '+11:00', driveFolderId: 'F1'});
+    write('google_app.json', {installed: {client_id: 'cid', client_secret: 'csec', redirect_uris: ['http://localhost:3000/x']}});
+    write('token.json', {access_token: 'a', refresh_token: 'r'});
+    write('git-credentials', 'https://User-1:github_pat_abc%2Bdef@github.com\n');
+
+    const c = config.get();
+    expect(c.feedRepo).toBe('/feed');
+    expect(c.utcOffset).toBe('+11:00');
+    expect(c.driveFolderId).toBe('F1');
+    expect(c.google).toEqual({clientId: 'cid', clientSecret: 'csec', redirectUri: 'http://localhost:3000/x', token: {access_token: 'a', refresh_token: 'r'}});
+    expect(c.github).toEqual({username: 'User-1', token: 'github_pat_abc+def'});
+
+    expect(fs.existsSync(path.join(dir, 'settings.json'))).toBe(true);
+    for (const f of ['app.json', 'google_app.json', 'token.json', 'git-credentials']) {
+        expect(fs.existsSync(path.join(dir, f))).toBe(false);
+    }
+    expect(config.get().github.username).toBe('User-1');
+});
+
+test('update saves and keeps other values', () => {
+    config.update(c => { c.github.token = 'secret-token-value-123'; });
+    config.update(c => { c.feedRepo = '/x'; });
+    const c = config.get();
+    expect(c.github.token).toBe('secret-token-value-123');
+    expect(c.feedRepo).toBe('/x');
+});
+
+test('masked view only ever shows asterisks for secrets', () => {
+    config.update(c => {
+        c.google.clientSecret = 'GOCSPX-supersecretvalue';
+        c.google.token = {refresh_token: 'refresh-secret'};
+        c.github = {username: 'u', token: 'github_pat_supersecrettoken'};
+    });
+    const m = config.masked();
+    const text = JSON.stringify(m);
+    expect(text).not.toMatch(/supersecret|refresh-secret/);
+    expect(m.google.clientSecretMasked).toBe('********');
+    expect(m.github.tokenMasked).toBe('********');
+    expect(m.google.signedIn).toBe(true);
+});
+
+test('a broken settings file is set aside, not overwritten', () => {
+    write('settings.json', '{ not json');
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    expect(config.get().feedBranch).toBe('main');
+    expect(fs.readdirSync(dir).some(f => f.startsWith('settings.json.broken-'))).toBe(true);
+});

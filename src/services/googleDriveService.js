@@ -2,64 +2,50 @@
 
 const {google} = require('googleapis');
 const fs = require('fs');
-const path = require('path');
 const {OAuth2Client} = require('google-auth-library');
 
-// Load client secrets from a local file.
-const CREDENTIALS_PATH = path.join(__dirname, '../../config/google_app.json');
-const TOKEN_PATH = path.join(__dirname, '../../config/token.json');
+const config = require('../config');
 
-// Google Drive folder (Casino) that audio and resource files are uploaded into.
-// Order of preference: driveFolderId in config/app.json, then the DRIVE_FOLDER_ID
-// environment variable, then the original Casino folder (kept so existing setups keep working).
-function configuredFolderId() {
-    try {
-        const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../config/app.json')));
-        if (cfg && typeof cfg.driveFolderId === 'string' && cfg.driveFolderId.trim()) return cfg.driveFolderId.trim();
-    } catch (e) { /* no config file or unreadable: fall through */ }
-    return null;
+// Google Drive folder that audio and resource files are uploaded into (set on the Settings page).
+function driveFolderId() {
+    const id = config.get().driveFolderId || process.env.DRIVE_FOLDER_ID;
+    if (!id) throw new Error('No Google Drive folder is set. Open the Settings page and fill in the Drive folder ID.');
+    return id;
 }
-const DRIVE_FOLDER_ID = configuredFolderId() || process.env.DRIVE_FOLDER_ID || '1vKpgtToyNjGj6pD8hH04NF3fFlV21JHZ';
+
+/** A Google sign-in client built from the Google details on the Settings page. */
+function newClient() {
+    const {clientId, clientSecret, redirectUri} = config.get().google;
+    if (!clientId || !clientSecret) {
+        throw new Error('The Google client ID and secret are not set. Open the Settings page and fill them in.');
+    }
+    return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
+}
 
 async function authenticate() {
-    const credentials = JSON.parse(fs.readFileSync(CREDENTIALS_PATH));
-    const {client_secret, client_id, redirect_uris} = credentials.installed;
-    const oAuth2Client = new google.auth.OAuth2(client_id, client_secret, redirect_uris[0]);
-
-    // Check if we have previously stored a token.
-    if (fs.existsSync(TOKEN_PATH)) {
-        const token = fs.readFileSync(TOKEN_PATH);
-        oAuth2Client.setCredentials(JSON.parse(token));
-    } else {
-        throw new Error('No token found. Please authenticate first.');
-    }
-
+    const oAuth2Client = newClient();
+    const token = config.get().google.token;
+    if (!token) throw new Error('No token found. Please authenticate first.');
+    oAuth2Client.setCredentials(token);
     return oAuth2Client;
 }
 
 async function generateAuthUrl() {
-    const credentials = JSON.parse(fs.readFileSync(CREDENTIALS_PATH));
-    const {client_secret, client_id, redirect_uris} = credentials.installed;
-    const oAuth2Client = new google.auth.OAuth2(client_id, client_secret, redirect_uris[0]);
-
-    const authUrl = oAuth2Client.generateAuthUrl({
+    return newClient().generateAuthUrl({
         access_type: 'offline',
+        // Always ask, so Google hands back a fresh long-lasting token when signing in again.
+        prompt: 'consent',
         scope: ['https://www.googleapis.com/auth/drive.file']
     });
-
-    return authUrl;
 }
 
 async function authenticateCallback(code) {
-    const credentials = JSON.parse(fs.readFileSync(CREDENTIALS_PATH));
-    const {client_secret, client_id, redirect_uris} = credentials.installed;
-    const oAuth2Client = new google.auth.OAuth2(client_id, client_secret, redirect_uris[0]);
-
+    const oAuth2Client = newClient();
     const token = await oAuth2Client.getToken(code);
     oAuth2Client.setCredentials(token.tokens);
 
-    // Store the token to disk for later program executions
-    fs.writeFileSync(TOKEN_PATH, JSON.stringify(token.tokens));
+    // Keep the token in the settings file for later program executions
+    config.update(c => { c.google.token = token.tokens; });
 }
 
 /**
@@ -75,7 +61,7 @@ async function uploadFile(auth, filePath, fileName, onProgress, mimeType = 'audi
     const fileMetadata = {
         name: fileName,
         mimeType,
-        parents: [DRIVE_FOLDER_ID]
+        parents: [driveFolderId()]
     };
     const media = {
         mimeType,
@@ -109,7 +95,7 @@ async function uploadPdf(auth, filePath, fileName, onProgress, mimeType = 'appli
     const fileMetadata = {
         name: fileName,
         mimeType,
-        parents: [DRIVE_FOLDER_ID]
+        parents: [driveFolderId()]
     };
     const media = {
         mimeType,
@@ -190,7 +176,7 @@ async function findFilesByName(auth, name) {
     const safe = String(name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     try {
         const res = await drive.files.list({
-            q: `name = '${safe}' and '${DRIVE_FOLDER_ID}' in parents and trashed = false`,
+            q: `name = '${safe}' and '${driveFolderId()}' in parents and trashed = false`,
             fields: 'files(id, name)',
             pageSize: 10
         });

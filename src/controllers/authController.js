@@ -2,15 +2,18 @@
 
 const { checkPushAccess } = require('../services/githubService');
 const { connectWithToken } = require('../services/githubLogin');
-const appConfig = require('../../config/app.json');
+const config = require('../config');
 const { authenticate, authenticateCallback, generateAuthUrl } = require('../services/googleDriveService');
+
+const escapeHtml = text => String(text).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 exports.authenticate = async (req, res) => {
     try {
         try {
-            // Check if authenticated with Google Drive.
+            // Check if authenticated with Google Drive (unless asked to sign in again).
+            if (req.query.force) throw new Error('Signing in again.');
             await authenticate();
-            res.status(200).send('Already authenticated.');
+            res.status(200).send('Already authenticated. <a href="/settings">Back to settings</a>');
         }
         catch (error) {
             // Not authenticated, redirect to Google OAuth.
@@ -18,15 +21,15 @@ exports.authenticate = async (req, res) => {
             res.redirect(redirectUrl);
         }
     } catch (error) {
-        console.error(error);
-        res.status(500).send(error.message);
+        console.error(error.message);
+        res.status(500).send(`${escapeHtml(error.message)} <a href="/settings">Open settings</a>`);
     }
 };
 exports.authenticateCallback = async (req, res) => {
     try {
         const { code } = req.query;
         await authenticateCallback(code);
-        res.status(200).send('Authenticated successfully. <a href="/">Go back</a>');
+        res.status(200).send('Authenticated successfully. <a href="/settings">Go back</a>');
     } catch (error) {
         console.error(error);
         res.status(500).send('An error occurred while authenticating.');
@@ -46,7 +49,7 @@ exports.status = async (req, res) => {
 };
 
 const GITHUB_MESSAGES = {
-    'missing-folder': 'The podcast folder was not found on this computer. Check "feedRepo" in config/app.json and that the Podcast repo has been cloned there.',
+    'missing-folder': 'The podcast folder was not found on this computer. Check the podcast folder on the Settings page (/settings) and that the Podcast repo has been cloned there.',
     'not-signed-in': 'This computer is not signed in to GitHub. When Terminal asks, enter your GitHub username and the access token (not your password). See the setup steps.',
     'offline': 'GitHub could not be reached. Check this computer is online.',
     'not-found': 'GitHub says it cannot find the Podcast repo, or this account is not allowed to use it. Check the repo address and the access token permissions.',
@@ -56,7 +59,7 @@ const GITHUB_MESSAGES = {
 // Reports whether this computer can push to the podcast feed repo on GitHub.
 exports.githubStatus = async (req, res) => {
     try {
-        const result = await checkPushAccess(appConfig.feedRepo);
+        const result = await checkPushAccess(config.get().feedRepo);
         if (!result.ok) console.error('GitHub check failed:', result.reason, result.detail || '');
         res.json({ok: result.ok, message: result.ok ? '' : GITHUB_MESSAGES[result.reason] || GITHUB_MESSAGES.other});
     } catch (error) {
@@ -76,18 +79,17 @@ const LOGIN_MESSAGES = {
     'other': 'The login could not be checked. See the Terminal window for details.'
 };
 
-const isLocalRequest = req => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host || '');
+const {isLocalRequest, isLocalOrigin} = require('../localOnly');
 
 // Verifies and saves a GitHub username + access token for the podcast feed repo.
 exports.githubLogin = async (req, res) => {
     // Only the person at this computer, using this page, may save a login.
-    const origin = req.headers.origin;
-    if (!isLocalRequest(req) || (origin && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin))) {
+    if (!isLocalRequest(req) || !isLocalOrigin(req)) {
         return res.status(403).json({ok: false, message: 'This request was refused because it did not come from this page.'});
     }
     try {
         const {username, token} = req.body || {};
-        const result = await connectWithToken(appConfig.feedRepo, username, token);
+        const result = await connectWithToken(config.get().feedRepo, username, token);
         if (result.ok) return res.json({ok: true});
         res.json({ok: false, message: result.message || LOGIN_MESSAGES[result.reason] || LOGIN_MESSAGES.other});
     } catch (error) {

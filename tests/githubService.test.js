@@ -1,4 +1,6 @@
 jest.mock('simple-git');
+jest.mock('../src/config', () => ({get: jest.fn(() => ({github: {username: '', token: ''}}))}));
+const config = require('../src/config');
 const simpleGit = require('simple-git');
 
 describe('githubService.fetchLatestChanges', () => {
@@ -10,6 +12,7 @@ describe('githubService.fetchLatestChanges', () => {
             reset: jest.fn().mockResolvedValue(),
             pull: jest.fn().mockResolvedValue({ summary: { changes: 0 } }),
         };
+        mockGit.env = jest.fn().mockReturnValue(mockGit);
         simpleGit.mockReturnValue(mockGit);
     });
 
@@ -41,6 +44,7 @@ describe('githubService.commitChanges', () => {
             add: jest.fn().mockResolvedValue(),
             commit: jest.fn().mockResolvedValue({ commit: 'abc123' }),
         };
+        mockGit.env = jest.fn().mockReturnValue(mockGit);
         simpleGit.mockReturnValue(mockGit);
     });
 
@@ -69,6 +73,7 @@ describe('githubService.pushChanges', () => {
         mockGit = {
             push: jest.fn().mockResolvedValue({ pushed: [] }),
         };
+        mockGit.env = jest.fn().mockReturnValue(mockGit);
         simpleGit.mockReturnValue(mockGit);
     });
 
@@ -95,5 +100,36 @@ describe('githubService.checkPushAccess', () => {
         const { checkPushAccess } = require('../src/services/githubService');
         const result = await checkPushAccess('/definitely/not/a/real/folder');
         expect(result).toEqual({ ok: false, reason: 'missing-folder' });
+    });
+});
+
+
+describe('githubService.gitFor', () => {
+    afterEach(() => jest.clearAllMocks());
+
+    test('hands the saved token to git through the environment only', () => {
+        const mockGit = {};
+        mockGit.env = jest.fn().mockReturnValue(mockGit);
+        simpleGit.mockReturnValue(mockGit);
+        config.get.mockReturnValueOnce({github: {username: 'someone', token: 'github_pat_abcdefghijklmnop'}});
+
+        require('../src/services/githubService').gitFor('/feed');
+
+        const env = mockGit.env.mock.calls[0][0];
+        expect(simpleGit).toHaveBeenCalledWith('/feed');
+        expect(env.A2P_GIT_USER).toBe('someone');
+        expect(env.A2P_GIT_TOKEN).toBe('github_pat_abcdefghijklmnop');
+        expect(env.GIT_CONFIG_VALUE_1).not.toContain('github_pat_');
+        expect(env.GIT_TERMINAL_PROMPT).toBe('0');
+    });
+
+    test('adds nothing extra when no token is saved', () => {
+        const mockGit = {};
+        mockGit.env = jest.fn().mockReturnValue(mockGit);
+        simpleGit.mockReturnValue(mockGit);
+
+        require('../src/services/githubService').gitFor('/feed');
+
+        expect(mockGit.env.mock.calls[0][0].A2P_GIT_TOKEN).toBeUndefined();
     });
 });

@@ -2,10 +2,36 @@
 // It includes methods for fetching the latest changes, committing updates, and pushing to GitHub.
 
 const simpleGit = require('simple-git');
+const config = require('../config');
+
+/**
+ * Git for the feed repo, signed in with the GitHub username + token from the Settings page.
+ * The token is handed to git through environment variables for this one command only: it is never
+ * written to a file git can see, never put on a command line, and never logged. If no token is
+ * saved, git falls back to whatever sign-in this computer already has.
+ */
+function gitFor(cwd) {
+    const git = simpleGit(cwd);
+    const {username, token} = config.get().github;
+    const env = {...process.env, GIT_TERMINAL_PROMPT: '0'};
+    if (username && token) {
+        Object.assign(env, {
+            A2P_GIT_USER: username,
+            A2P_GIT_TOKEN: token,
+            GIT_CONFIG_COUNT: '2',
+            // The empty value first makes git ignore other saved logins (such as an old one in the Mac keychain).
+            GIT_CONFIG_KEY_0: 'credential.helper',
+            GIT_CONFIG_VALUE_0: '',
+            GIT_CONFIG_KEY_1: 'credential.helper',
+            GIT_CONFIG_VALUE_1: '!f() { echo "username=$A2P_GIT_USER"; echo "password=$A2P_GIT_TOKEN"; }; f'
+        });
+    }
+    return git.env(env);
+}
 
 const githubService = {
     fetchLatestChanges: async (cwd, branch = 'main') => {
-        const git = simpleGit(cwd);
+        const git = gitFor(cwd);
         try {
             await git.checkout(branch);
             await git.reset('hard');
@@ -17,7 +43,7 @@ const githubService = {
     },
 
     commitChanges: async (cwd, message) => {
-        const git = simpleGit(cwd);
+        const git = gitFor(cwd);
         try {
             await git.add('.');
             const result = await git.commit(message);
@@ -28,7 +54,7 @@ const githubService = {
     },
 
     pushChanges: async cwd => {
-        const git = simpleGit(cwd);
+        const git = gitFor(cwd);
         try {
             const result = await git.push();
             return result;
@@ -50,8 +76,8 @@ githubService.checkPushAccess = async cwd => {
         return {ok: false, reason: 'missing-folder'};
     }
     try {
-        // Never wait for a password prompt that nobody can see.
-        const git = simpleGit(cwd).env({...process.env, GIT_TERMINAL_PROMPT: '0'});
+        // gitFor never waits for a password prompt that nobody can see.
+        const git = gitFor(cwd);
         await git.raw(['push', '--dry-run']);
         return {ok: true};
     } catch (error) {
@@ -64,5 +90,7 @@ githubService.checkPushAccess = async cwd => {
         return {ok: false, reason, detail: error.message};
     }
 };
+
+githubService.gitFor = gitFor;
 
 module.exports = githubService;

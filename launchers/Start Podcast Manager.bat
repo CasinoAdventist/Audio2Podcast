@@ -34,14 +34,6 @@ if not errorlevel 1 (
     exit /b 0
 )
 
-if not exist "config\app.json" (
-    echo The setup file config\app.json is missing, so the app cannot start.
-    echo See the setup steps, or ask whoever set this up.
-    echo.
-    pause
-    exit /b 1
-)
-
 where git >nul 2>nul
 if not errorlevel 1 (
     if exist ".git" (

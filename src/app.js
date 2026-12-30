@@ -1,6 +1,7 @@
 const express = require('express');
 const fileRoutes = require('./routes/fileRoutes');
 const authRoutes = require('./routes/authRoutes');
+const settingsRoutes = require('./routes/settingsRoutes');
 const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -18,6 +19,7 @@ app.use(express.static(path.join(__dirname, '../public')));
 // Routes
 app.use('/api/files', fileRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/app-settings', settingsRoutes);
 
 // Serve the upload page
 app.get('/', (req, res) => {
@@ -27,6 +29,11 @@ app.get('/', (req, res) => {
 // Serve the edit entries page
 app.get('/edit', (req, res) => {
     res.sendFile(path.join(__dirname, 'views', 'edit.html'));
+});
+
+// Serve the settings page (Google and GitHub sign-in details, folders, time zone)
+app.get('/settings', (req, res) => {
+    res.sendFile(path.join(__dirname, 'views', 'settings.html'));
 });
 
 // Start the server

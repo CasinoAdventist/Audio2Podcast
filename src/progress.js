@@ -65,8 +65,8 @@ function friendlyError(error) {
     if (has('error fetching changes', 'error committing', 'error pushing')) {
         return 'The recording was uploaded, but updating the podcast list on GitHub failed. Check the podcast folder on this computer and your GitHub sign-in, then try again.';
     }
-    if (has('config/app.json', 'google_app.json', 'enoent')) {
-        return 'A setup file or folder is missing on this computer (the "config" folder or the podcast folder). Check the setup steps.';
+    if (has('settings.json', 'enoent')) {
+        return 'A setup file or folder is missing on this computer (the "config" folder or the podcast folder). Open the Settings page to check.';
     }
     if (has('audio conversion failed', 'ffmpeg')) {
         return 'The audio file could not be converted to MP3. Check it plays normally on this computer, or export it as MP3 or M4A yourself and try again.';
