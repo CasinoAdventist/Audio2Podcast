@@ -36,29 +36,32 @@ describe('Episode constructor', () => {
 });
 
 describe('Episode.convertPubDateToString', () => {
-    test('returns date string with 11:00:00 time', () => {
-        const ep = new Episode('T', 'D', 'u', 0, 0);
-        const str = ep.convertPubDateToString();
-        expect(str).toContain('11:00:00');
+    test('writes the date in UTC+10 with :00 seconds', () => {
+        const ep = new Episode('T', 'D', 'u', 0, 0, new Date('2026-12-30T01:30:00Z'));
+        expect(ep.convertPubDateToString()).toBe('Wed, 30 Dec 2026 11:30:00 +1000');
     });
 
-    test('includes year from pubDate', () => {
-        const ep = new Episode('T', 'D', 'u', 0, 0);
-        ep.pubDate = new Date('2025-06-15T00:00:00Z');
-        const str = ep.convertPubDateToString();
-        expect(str).toContain('2025');
-        expect(str).toMatch(/Jun/);
+    test('uses the date given, not the time of upload', () => {
+        const ep = new Episode('T', 'D', 'u', 0, 0, new Date('2025-06-15T00:00:00Z'));
+        expect(ep.convertPubDateToString()).toBe('Sun, 15 Jun 2025 10:00:00 +1000');
     });
 
-    test('contains day of week abbreviation', () => {
-        const ep = new Episode('T', 'D', 'u', 0, 0);
-        ep.pubDate = new Date('2025-01-05T00:00:00Z'); // Sunday
-        const str = ep.convertPubDateToString();
-        expect(str).toMatch(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat),/);
+    test('season is the year in the feed time zone', () => {
+        // 31 Dec 2025 23:30 UTC is already 1 Jan 2026 in UTC+10.
+        expect(new Episode('T', 'D', 'u', 0, 0, new Date('2025-12-31T23:30:00Z')).season).toBe(2026);
+        expect(new Episode('T', 'D', 'u', 0, 0, new Date('2025-06-15T00:00:00Z')).season).toBe(2025);
     });
 });
 
 describe('Episode.toDom', () => {
+    test('adds an itunes:season (the year) and no episode number', () => {
+        const dom = makeMinimalFeedDom();
+        const ep = new Episode('T', 'D', 'https://url.com', 1000, 60, new Date('2025-03-01T00:00:00Z'));
+        const item = ep.toDom(dom);
+        expect(item.getElementsByTagName('itunes:season')[0].textContent).toBe('2025');
+        expect(item.getElementsByTagName('itunes:episode').length).toBe(0);
+    });
+
     test('creates item element with required children', () => {
         const dom = makeMinimalFeedDom();
         const ep = new Episode('My Title', 'Plain text', 'https://url.com', 1000, 60);

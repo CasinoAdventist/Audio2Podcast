@@ -1,8 +1,6 @@
 const {v4: uuid} = require('uuid');
-const leftPad = require('left-pad');
+const {toRfc822, seasonOf} = require('./dateUtil');
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const DAYSOFWEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 class Episode {
     /**
      * Creates a new episode.
@@ -11,15 +9,17 @@ class Episode {
      * @param {string} audioUrl - The URL of the audio file.
      * @param {number} size - The size of the audio file in bytes.
      * @param {number} duration - The length of the audio file in seconds.
+     * @param {Date} [pubDate] - When the episode was recorded/published. Defaults to now.
+     * @param {string} [mimeType] - The audio type, e.g. audio/mpeg or audio/x-m4a.
      */
-    constructor(title, description, audioUrl, size, duration) {
+    constructor(title, description, audioUrl, size, duration, pubDate = new Date(), mimeType = 'audio/mpeg') {
         this.title = title;
         this.itunes_title = title;
         this.description = description;
-        this.enclosure = {url: audioUrl, type: 'audio/mpeg', length: size};
+        this.enclosure = {url: audioUrl, type: mimeType, length: size};
         this.guid = uuid();
         this.itunes_duration = Number.parseInt(duration, 10);
-        this.pubDate = new Date();
+        this.pubDate = pubDate;
     }
 
     /** Properties */
@@ -34,17 +34,12 @@ class Episode {
     a10_updated = new Date().toISOString();
 
     convertPubDateToString() {
-        const year = this.pubDate.getFullYear();
-        const month = this.pubDate.getMonth();
-        const day = this.pubDate.getDate();
-        const timezone = this.pubDate.getTimezoneOffset();
-        const timezoneSign = timezone > 0 ? '-' : '+'; 
-        const absTimezone = Math.abs(timezone);
-        const hours = Math.floor(absTimezone / 60);
-        const minutes = absTimezone % 60;
-        const timezoneString = `${timezoneSign}${leftPad(hours, 2, '0')}${leftPad(minutes, 2, '0')}`;
-        const dayOfWeek = DAYSOFWEEK[this.pubDate.getDay()];
-        return `${dayOfWeek}, ${day} ${MONTHS[month]} ${year} 11:00:00 ${timezoneString}`;
+        return toRfc822(this.pubDate);
+    }
+
+    /** The season is the year of the publish date (no episode numbers are used). */
+    get season() {
+        return seasonOf(this.pubDate);
     }
 
     /**
@@ -93,6 +88,9 @@ class Episode {
         const itunes_explicit = dom.window.document.createElement('itunes:explicit');
         itunes_explicit.textContent = this.itunes_explicit;
         item.appendChild(itunes_explicit);
+        const itunes_season = dom.window.document.createElement('itunes:season');
+        itunes_season.textContent = this.season;
+        item.appendChild(itunes_season);
         return item;
     }
 }

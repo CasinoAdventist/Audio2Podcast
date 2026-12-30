@@ -158,3 +158,49 @@ describe('Feed.deleteEpisode', () => {
         await expect(feed.deleteEpisode('nope')).rejects.toThrow(/not found/);
     });
 });
+
+describe('Feed ordering and seasons', () => {
+    const {Episode} = require('../src/episode');
+    const guids = async p => (await Feed.fromFile(p).getEpisodes()).map(e => e.guid);
+
+    test('a new older episode is inserted in date order, newest first', async () => {
+        const tmpPath = makeTempFeed();
+        const feed = Feed.fromFile(tmpPath);
+        const older = new Episode('Old', 'd', 'https://x', 1, 1, new Date('2020-05-01T00:00:00Z'));
+        const newer = new Episode('New', 'd', 'https://x', 1, 1, new Date('2030-05-01T00:00:00Z'));
+        const middle = new Episode('Mid', 'd', 'https://x', 1, 1, new Date('2025-01-01T12:00:00Z'));
+        await feed.addEpisode(older);
+        await feed.addEpisode(newer);
+        await feed.addEpisode(middle);
+        const dates = (await feed.getEpisodes()).map(e => Date.parse(e.pubDate));
+        expect(dates).toEqual([...dates].sort((a, b) => b - a));
+        expect((await feed.getEpisodes())[0].guid).toBe(newer.guid);
+        expect((await feed.getEpisodes()).slice(-1)[0].guid).toBe(older.guid);
+    });
+
+    test('every episode gets a season equal to its year; no episode numbers', async () => {
+        const tmpPath = makeTempFeed();
+        await Feed.fromFile(tmpPath).normalize();
+        const xml = fs.readFileSync(tmpPath, 'utf8');
+        expect(xml).not.toContain('itunes:episode>');
+        const seasons = [...xml.matchAll(/<itunes:season[^>]*>(\d+)<\/itunes:season>/g)].map(m => m[1]);
+        expect(seasons.length).toBe(2);
+        seasons.forEach(y => expect(Number(y)).toBeGreaterThan(2000));
+    });
+
+    test('changing a date re-sorts the feed and updates the season', async () => {
+        const tmpPath = makeTempFeed();
+        const feed = Feed.fromFile(tmpPath);
+        await feed.updateEpisode('abc123-guid-1', { pubDate: 'Mon, 01 Jan 2001 10:00:00 +1000' });
+        expect(await guids(tmpPath)).toEqual(['def456-guid-2', 'abc123-guid-1']);
+        expect(fs.readFileSync(tmpPath, 'utf8')).toMatch(/<itunes:season[^>]*>2001<\/itunes:season>/);
+    });
+
+    test('getEpisodes exposes a date for the edit box without seconds', async () => {
+        const tmpPath = makeTempFeed();
+        const feed = Feed.fromFile(tmpPath);
+        await feed.updateEpisode('abc123-guid-1', { pubDate: 'Wed, 30 Dec 2026 09:30:00 +1000' });
+        const ep = (await feed.getEpisodes()).find(e => e.guid === 'abc123-guid-1');
+        expect(ep.pubDateLocal).toBe('2026-12-30T09:30');
+    });
+});

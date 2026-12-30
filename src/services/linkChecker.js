@@ -1,4 +1,4 @@
-// Checks that a Google Drive link for an episode's audio or slides really works, from this computer.
+// Checks that a Google Drive link for an episode's audio or resources really works, from this computer.
 // Only Google Drive addresses are fetched, so this cannot be used to make the app visit other sites.
 
 const ALLOWED_HOSTS = new Set(['drive.google.com', 'docs.google.com', 'drive.usercontent.google.com']);
@@ -23,7 +23,7 @@ const problem = message => ({ok: false, message});
 /**
  * Checks one link.
  * @param {string} url
- * @param {'audio'|'pdf'} kind what the file should be
+ * @param {'audio'|'resource'} kind what the file should be
  * @param {Function} fetchImpl injected for tests
  * @returns {Promise<{ok: boolean, message?: string}>}
  */
@@ -81,9 +81,10 @@ async function checkLink(url, kind = 'audio', fetchImpl = fetch) {
     }
 
     await res.body?.cancel?.();
-    const looksRight = kind === 'pdf'
-        ? type.includes('pdf') || type.includes('octet-stream')
-        : type.startsWith('audio/') || type.includes('octet-stream') || type.includes('mpeg');
+    // A resource can be any kind of file, so only a web page (handled above) counts as wrong.
+    const looksRight = kind === 'audio'
+        ? type.startsWith('audio/') || type.includes('octet-stream') || type.includes('mpeg') || type.includes('mp4')
+        : true;
     if (!looksRight) {
         return problem(`The link works but the file is not the right kind (${type || 'unknown type'}).`);
     }

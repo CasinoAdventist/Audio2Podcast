@@ -24,7 +24,12 @@ label {
 
 input[type="text"],
 input[type="password"],
-input[type="file"] {
+input[type="datetime-local"],
+input[type="file"],
+#uploadForm textarea {
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: inherit;
     width: 100%;
     padding: 10px;
     margin-bottom: 20px;
@@ -219,4 +224,39 @@ button.secondary {
 
 button.secondary:hover {
     background-color: #6f6f6f;
+}
+
+/* Input checks */
+.field-error {
+    color: #a94442;
+    font-size: 0.9em;
+    margin: -14px 0 14px;
+}
+
+.field-error[hidden] {
+    display: none;
+}
+
+input.invalid,
+textarea.invalid {
+    border-color: #d9534f !important;
+    background: #fdf3f2;
+}
+
+.counter {
+    font-size: 0.8em;
+    color: #777;
+    font-weight: normal;
+    margin-left: 0.5em;
+}
+
+.counter.over {
+    color: #d9534f;
+    font-weight: bold;
+}
+
+.field-hint {
+    color: #666;
+    font-size: 0.85em;
+    margin: -14px 0 14px;
 }

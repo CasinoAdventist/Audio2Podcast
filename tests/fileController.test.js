@@ -114,7 +114,7 @@ describe('processRequest (via uploadAudio integration)', () => {
         // Verify the episode was created with HTML description containing PDF links
         const feedInstance = Feed.fromFile.mock.results[0].value;
         const addedEpisode = feedInstance.addEpisode.mock.calls[0][0];
-        expect(addedEpisode.description).toContain('presentation slides on Google Drive');
+        expect(addedEpisode.description).toContain('presentation resources on Google Drive');
         expect(addedEpisode.description).toContain('pdf-file-id');
     });
 
@@ -252,7 +252,7 @@ describe('processUpdate', () => {
         const updateCall = mockFeedInstance.updateEpisode.mock.calls[0];
         const updatedDescription = updateCall[1].description;
         expect(updatedDescription).toContain('Existing description.');
-        expect(updatedDescription).toContain('presentation slides on Google Drive');
+        expect(updatedDescription).toContain('presentation resources on Google Drive');
         expect(updatedDescription).toContain('edit-pdf-id');
         expect(mockRes.status).toHaveBeenCalledWith(200);
     });
@@ -268,7 +268,7 @@ describe('processUpdate', () => {
         const updateCall = mockFeedInstance.updateEpisode.mock.calls[0];
         const updatedDescription = updateCall[1].description;
         expect(updatedDescription).not.toMatch(/^\s/);
-        expect(updatedDescription).toContain('presentation slides on Google Drive');
+        expect(updatedDescription).toContain('presentation resources on Google Drive');
     });
 
     test('does not upload PDF when not provided', async () => {
@@ -286,12 +286,12 @@ describe('processUpdate', () => {
         Feed.fromFile.mockReturnValue(mockFeedInstance);
 
         const { processUpdate } = require('../src/controllers/fileController');
-        await processUpdate(mockRes, 'abc-123', 'Title', 'Desc', null, 'Mon, 6 Jan 2025 10:00:00 +1100');
+        await processUpdate(mockRes, 'abc-123', 'Title', 'Desc', null, '2025-01-06T10:00');
 
         expect(mockFeedInstance.updateEpisode).toHaveBeenCalledWith('abc-123', {
             title: 'Title',
             description: 'Desc',
-            pubDate: 'Mon, 6 Jan 2025 10:00:00 +1100',
+            pubDate: 'Mon, 06 Jan 2025 10:00:00 +1000',
         });
         expect(mockRes.status).toHaveBeenCalledWith(200);
     });
@@ -442,5 +442,93 @@ describe('processDelete', () => {
         const {processDelete} = require('../src/controllers/fileController');
         await processDelete(mockRes, 'abc-123');
         expect(mockRes.send).toHaveBeenCalledWith(expect.stringContaining('GitHub'));
+    });
+});
+
+
+describe('input checks (server side)', () => {
+    let mockRes;
+    beforeEach(() => {
+        mockRes = {
+            status: jest.fn().mockReturnThis(),
+            send: jest.fn().mockReturnThis(),
+            json: jest.fn().mockReturnThis(),
+        };
+        googleDriveService.authenticate.mockResolvedValue({});
+        githubService.fetchLatestChanges.mockResolvedValue();
+        getAudioDurationInSeconds.mockResolvedValue(60);
+    });
+    afterEach(() => jest.clearAllMocks());
+
+    const audio = { size: 1000, filepath: '/tmp/a.mp3', originalFilename: 'talk.mp3', mimetype: 'audio/mpeg' };
+    const errorsOf = () => mockRes.json.mock.calls[0][0].errors;
+
+    test('rejects an over-long title and speaker, and a bad character', async () => {
+        const { processRequest } = require('../src/controllers/fileController');
+        await processRequest(mockRes, audio, 'x'.repeat(60), 'Title with <b>', 'ok', null, false, undefined);
+        expect(mockRes.status).toHaveBeenCalledWith(400);
+        expect(errorsOf().speaker).toMatch(/fewer than 60/);
+        expect(errorsOf().title).toMatch(/cannot contain/);
+        expect(googleDriveService.uploadFile).not.toHaveBeenCalled();
+    });
+
+    test('rejects a description over 500 characters', async () => {
+        const { processRequest } = require('../src/controllers/fileController');
+        await processRequest(mockRes, audio, 'Ann', 'Hope', 'y'.repeat(501), null, false, undefined);
+        expect(errorsOf().description).toMatch(/500 characters/);
+    });
+
+    test('rejects a date in the future', async () => {
+        const { processRequest } = require('../src/controllers/fileController');
+        await processRequest(mockRes, audio, 'Ann', 'Hope', '', null, false, '2999-01-01T10:00');
+        expect(errorsOf().pubDate).toMatch(/in the past/);
+    });
+
+    test.each(['talk.wav', 'talk.flac'])('rejects %s and says to export as MP3 or M4A', async name => {
+        const { processRequest } = require('../src/controllers/fileController');
+        await processRequest(mockRes, { ...audio, originalFilename: name }, 'Ann', 'Hope', '', null, false, undefined);
+        expect(mockRes.status).toHaveBeenCalledWith(400);
+        expect(errorsOf().audio).toMatch(/export the recording as MP3 or M4A/);
+        expect(googleDriveService.uploadFile).not.toHaveBeenCalled();
+    });
+
+    test('accepts m4a and labels it audio/x-m4a in the feed', async () => {
+        const mockFeedInstance = { addEpisode: jest.fn().mockResolvedValue() };
+        Feed.fromFile.mockReturnValue(mockFeedInstance);
+        googleDriveService.uploadFile.mockResolvedValue('id');
+        googleDriveService.shareFile.mockResolvedValue('https://drive.google.com/uc?id=id');
+        githubService.commitChanges.mockResolvedValue();
+        githubService.pushChanges.mockResolvedValue();
+        const { processRequest } = require('../src/controllers/fileController');
+        await processRequest(mockRes, { ...audio, originalFilename: 'talk.M4A', mimetype: 'audio/x-m4a' }, 'Ann', 'Hope', '', null, false, undefined);
+        expect(mockRes.status).toHaveBeenCalledWith(200);
+        expect(googleDriveService.uploadFile.mock.calls[0][2]).toMatch(/\.m4a$/);
+        expect(mockFeedInstance.addEpisode.mock.calls[0][0].enclosure.type).toBe('audio/x-m4a');
+    });
+
+    test('accepts any kind of resources file up to 100 MB, rejects bigger', async () => {
+        const { processRequest } = require('../src/controllers/fileController');
+        await processRequest(mockRes, audio, 'Ann', 'Hope', '', { size: 101 * 1048576, filepath: '/tmp/r.zip', originalFilename: 'r.zip' }, false, undefined);
+        expect(errorsOf().pdf).toMatch(/limit 100 MB/);
+    });
+
+    test('edit: rejects a bad description and a future date, without touching the feed', async () => {
+        const { processUpdate } = require('../src/controllers/fileController');
+        await processUpdate(mockRes, 'abc-123', 'Ann - Hope', 'z'.repeat(600), null, '2999-01-01T10:00');
+        expect(mockRes.status).toHaveBeenCalledWith(400);
+        expect(errorsOf().description).toBeDefined();
+        expect(errorsOf().pubDate).toBeDefined();
+        expect(githubService.pushChanges).not.toHaveBeenCalled();
+    });
+
+    test('edit: the PDF sentence added by the app does not count towards 500 characters', async () => {
+        const mockFeedInstance = { updateEpisode: jest.fn().mockResolvedValue() };
+        Feed.fromFile.mockReturnValue(mockFeedInstance);
+        githubService.commitChanges.mockResolvedValue();
+        githubService.pushChanges.mockResolvedValue();
+        const sentence = 'Please view the <a href="https://drive.google.com/file/d/AAAAAAAAAAAA/view?usp=sharing">presentation slides on Google Drive</a> or view the <a href="https://drive.google.com/uc?id=AAAAAAAAAAAA">PDF directly here</a>.';
+        const { processUpdate } = require('../src/controllers/fileController');
+        await processUpdate(mockRes, 'abc-123', 'Ann - Hope', 'q'.repeat(500) + ' ' + sentence, null);
+        expect(mockRes.status).toHaveBeenCalledWith(200);
     });
 });
