@@ -69,7 +69,8 @@ exports.uploadAudio = async (req, res) => {
 };
 
 const processRequest = async (res, audioFile, speaker, sermonTitle, description, pdfFile = null, stream = false, dateLocal = undefined, existing = {}) => {
-    if (!speaker || !sermonTitle) {
+    // Speaker name, sermon title and the audio file are compulsory. Everything else is optional.
+    if (!String(speaker ?? '').trim() || !String(sermonTitle ?? '').trim()) {
         return res.status(400).send('Speaker and title are required.');
     }
     if (!audioFile) {
