@@ -42,7 +42,8 @@ async function checkLink(url, kind = 'audio', fetchImpl = fetch) {
             signal: AbortSignal.timeout(TIMEOUT_MS)
         });
     } catch (error) {
-        return problem('Could not reach Google Drive to check this link. Check this computer is online.');
+        const why = error?.name === 'TimeoutError' ? 'Google Drive did not answer in time' : (error?.cause?.code || error?.message || 'unknown reason');
+        return {ok: null, message: `Could not reach Google Drive to check this link (${why}). Check this computer is online. The link itself may still be fine.`};
     }
 
     const type = (res.headers.get('content-type') || '').toLowerCase();
@@ -72,7 +73,7 @@ async function checkLink(url, kind = 'audio', fetchImpl = fetch) {
         if (page.includes('not found') || page.includes('does not exist')) {
             return problem('The file is gone from Google Drive (it may have been deleted).');
         }
-        return problem('Google Drive returned a web page instead of the file.');
+        return problem(`Google Drive returned a web page instead of the file (code ${res.status}, from ${finalHost || 'unknown'}).`);
     }
 
     if (res.status >= 400) {

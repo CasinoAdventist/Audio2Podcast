@@ -337,13 +337,14 @@ exports.checkLinks = async (req, res) => {
                 return {url, ...(await checkLink(String(url), kind === 'audio' ? 'audio' : 'resource'))};
             } catch (error) {
                 console.error(error);
-                return {url, ok: false, message: 'This link could not be checked.'};
+                return {url, ok: null, message: 'This link could not be checked because of an unexpected problem in the app.'};
             }
         }));
         res.json({results});
     } catch (error) {
         console.error(error);
-        res.status(500).json({results: []});
+        const count = Array.isArray(req.body?.links) ? Math.min(req.body.links.length, 10) : 0;
+        res.status(500).json({results: Array.from({length: count}, () => ({ok: null, message: 'The link check hit an unexpected problem in the app.'}))});
     }
 };
 

@@ -288,15 +288,24 @@
                 return li;
             });
             try {
-                const res = await fetch('/api/files/check-links', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({links: items.map(it => ({url: it.urls[0], kind: it.kind}))})
-                });
-                const data = await res.json();
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 40000);
+                let data;
+                try {
+                    const res = await fetch('/api/files/check-links', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({links: items.map(it => ({url: it.urls[0], kind: it.kind}))}),
+                        signal: ctrl.signal
+                    });
+                    data = await res.json();
+                } finally {
+                    clearTimeout(timer);
+                }
                 if (run !== attachmentRun) return; // a different entry was opened meanwhile
+                if (!data || !Array.isArray(data.results)) data = {results: []};
                 items.forEach((item, i) => {
-                    const r = data.results[i] || {ok: false, message: 'This link could not be checked.'};
+                    const r = data.results[i] || {ok: null, message: 'This link could not be checked. Close and reopen this episode to try again.'};
                     const mark = rows[i].querySelector('.att-mark');
                     const msg = rows[i].querySelector('.att-msg');
                     rows[i].querySelector('.att-label').textContent = item.label;
@@ -313,8 +322,14 @@
             } catch (err) {
                 if (run !== attachmentRun) return;
                 rows.forEach((li, i) => {
+                    const timedOut = err && err.name === 'AbortError';
                     li.querySelector('.att-mark').textContent = '?';
-                    li.querySelector('.att-label').textContent = items[i].label + ' (could not check: the app is not responding)';
+                    li.querySelector('.att-label').textContent = items[i].label;
+                    const msg = li.querySelector('.att-msg');
+                    msg.textContent = timedOut
+                        ? 'The check took too long and was stopped. The link may still be fine. Close and reopen this episode to try again.'
+                        : 'The check could not run because the app is not responding. Is the Podcast Manager window still open?';
+                    msg.className = 'att-msg neutral'; msg.hidden = false;
                 });
             }
         }
