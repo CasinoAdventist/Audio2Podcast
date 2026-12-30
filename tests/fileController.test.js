@@ -5,6 +5,7 @@ jest.mock('../src/services/githubService');
 jest.mock('get-audio-duration');
 jest.mock('../src/feed');
 jest.mock('formidable');
+jest.mock('../config/app.json', () => ({feedRepo: '/feed', feedBranch: 'main'}), {virtual: true});
 
 const formidable = require('formidable');
 const googleDriveService = require('../src/services/googleDriveService');
