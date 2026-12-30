@@ -4,10 +4,10 @@
 const simpleGit = require('simple-git');
 
 const githubService = {
-    fetchLatestChanges: async cwd => {
+    fetchLatestChanges: async (cwd, branch = 'main') => {
         const git = simpleGit(cwd);
         try {
-            await git.checkout('master');
+            await git.checkout(branch);
             await git.reset('hard');
             const result = await git.pull();
             return result;

@@ -42,7 +42,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
 
     const auth = await authenticate();
 
-    await fetchLatestChanges(appConfig.feedRepo);
+    await fetchLatestChanges(appConfig.feedRepo, appConfig.feedBranch);
 
     const size = audioFile.size;
 
@@ -80,7 +80,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
 
 exports.listEntries = async (req, res) => {
     try {
-        await fetchLatestChanges(appConfig.feedRepo);
+        await fetchLatestChanges(appConfig.feedRepo, appConfig.feedBranch);
         const filePath = combinePath(appConfig.feedRepo, 'rss_feed.xml');
         const feed = Feed.fromFile(filePath);
         const episodes = await feed.getEpisodes();
@@ -136,7 +136,7 @@ const processUpdate = async (res, guid, title, description, pdfFile = null, pubD
     const feed = Feed.fromFile(filePath);
 
     try {
-        await fetchLatestChanges(appConfig.feedRepo);
+        await fetchLatestChanges(appConfig.feedRepo, appConfig.feedBranch);
         await feed.updateEpisode(guid, {title, description: finalDescription, pubDate});
 
         const textToRemove = ' xmlns="http://www.w3.org/1999/xhtml"';
