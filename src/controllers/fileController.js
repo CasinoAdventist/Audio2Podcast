@@ -12,7 +12,7 @@ const {createReporter, friendlyError} = require('../progress');
 const {checkLink} = require('../services/linkChecker');
 const nodePath = require('path');
 const Validation = require('../../public/validation');
-const {configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput} = require('../dateUtil');
+const {configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput, lastSaturdayAt11, todayAt11} = require('../dateUtil');
 
 const MB = 1048576;
 const rejectInput = (res, errors) => res.status(400).json({errors});
@@ -35,7 +35,9 @@ exports.settings = (req, res) => {
     res.json({
         limits: Validation.LIMITS,
         utcOffset: offsetLabel(offset),
-        nowLocal: toLocalInput(new Date(), offset)
+        nowLocal: toLocalInput(new Date(), offset),
+        defaultLocal: lastSaturdayAt11(new Date(), offset),
+        today: todayAt11(new Date(), offset)
     });
 };
 

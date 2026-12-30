@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Upload Audio Recording</title>
+    <title>Casino Adventist - Podcast Management</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/validation.js"></script>
     <script src="/form-checks.js"></script>
 </head>
 <body>
-    <h1>Upload Audio Recording</h1>
+    <h1>Casino Adventist - Podcast Management</h1>
     <div id="authSection">
         <h2>Authentications</h2>
         <div class="auth-row">
@@ -118,6 +118,7 @@
         });
     </script>
 
+    <h2>Add New Episode (Sermon, etc)</h2>
     <form id="uploadForm" action="/api/files/upload" method="POST" enctype="multipart/form-data" novalidate>
         <label for="speaker">Speaker Name <span class="counter" id="count-speaker"></span></label>
         <input type="text" id="speaker" name="speaker" required>
@@ -131,9 +132,9 @@
         <textarea id="description" name="description" rows="3"></textarea>
         <div class="field-error" id="err-description" hidden></div>
 
-        <label for="pubDate">Date and time <span id="zoneLabel"></span></label>
+        <label for="pubDate">Date and time <span id="zoneLabel"></span> <button type="button" id="todayBtn" class="small secondary">Today</button></label>
         <input type="datetime-local" id="pubDate" name="pubDate" required>
-        <div class="field-hint">Defaults to now. It must be in the past.</div>
+        <div class="field-hint" id="dateHint">Starts as the most recent Saturday at 11:00. It must be in the past.</div>
         <div class="field-error" id="err-pubDate" hidden></div>
 
         <label for="audio">Audio File (MP3 or M4A):</label>
@@ -200,7 +201,7 @@
                 setPercent(100);
                 track.classList.add('finished');
                 form.reset();
-                fetch('/api/files/settings').then(r => r.json()).then(st => { document.getElementById('pubDate').value = st.nowLocal; document.getElementById('pubDate').max = st.nowLocal; }).catch(() => {});
+                fetch('/api/files/settings').then(r => r.json()).then(st => { document.getElementById('pubDate').value = st.defaultLocal; document.getElementById('pubDate').max = st.nowLocal; document.getElementById('dateHint').textContent = 'Starts as the most recent Saturday at 11:00. It must be in the past.'; todaySetting = st.today; }).catch(() => {});
                 ['speaker', 'title', 'description'].forEach(id => document.getElementById(id).dispatchEvent(new Event('input')));
                 FIELDS.forEach(id => fieldError(id, ''));
                 button.disabled = false;
@@ -244,8 +245,20 @@
             document.getElementById('zoneLabel').textContent = `(${s.utcOffset})`;
             const box = document.getElementById('pubDate');
             box.max = s.nowLocal;
-            if (!box.value) box.value = s.nowLocal;
+            if (!box.value) box.value = s.defaultLocal;
+            todaySetting = s.today;
         }).catch(() => {});
+
+        // "Today" sets the date to today at 11:00 (or the current time, if 11:00 has not arrived yet).
+        let todaySetting = null;
+        document.getElementById('todayBtn').addEventListener('click', () => {
+            if (!todaySetting) return;
+            document.getElementById('pubDate').value = todaySetting.value;
+            document.getElementById('dateHint').textContent = todaySetting.usedNow
+                ? 'It is before 11:00 today, so the current time was used (dates cannot be in the future).'
+                : 'Set to today at 11:00.';
+            checkField('pubDate');
+        });
 
         form.addEventListener('submit', event => {
             event.preventDefault();
@@ -311,8 +324,7 @@
 
 
     <div id="editSection">
-        <h2>Edit Existing Entries</h2>
-        <a href="/edit">Edit Entries</a>
+        <a href="/edit">Edit Past Episodes</a>
     </div>
 </body>
 </html>
