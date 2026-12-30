@@ -10,12 +10,13 @@ class Episode {
      * @param {number} size - The size of the audio file in bytes.
      * @param {number} duration - The length of the audio file in seconds.
      * @param {Date} [pubDate] - When the episode was recorded/published. Defaults to now.
+     * @param {string} [mimeType] - The audio type, e.g. audio/mpeg or audio/x-m4a.
      */
-    constructor(title, description, audioUrl, size, duration, pubDate = new Date()) {
+    constructor(title, description, audioUrl, size, duration, pubDate = new Date(), mimeType = 'audio/mpeg') {
         this.title = title;
         this.itunes_title = title;
         this.description = description;
-        this.enclosure = {url: audioUrl, type: 'audio/mpeg', length: size};
+        this.enclosure = {url: audioUrl, type: mimeType, length: size};
         this.guid = uuid();
         this.itunes_duration = Number.parseInt(duration, 10);
         this.pubDate = pubDate;

@@ -104,10 +104,10 @@
         <textarea id="editDescription" name="description"></textarea>
         <div class="field-error" id="err-editDescription" hidden></div>
 
-        <label for="editPdf">Presentation Slides (PDF, optional):</label>
-        <input type="file" id="editPdf" name="pdf" accept="application/pdf">
+        <label for="editPdf">Presentation Resources (optional):</label>
+        <input type="file" id="editPdf" name="pdf">
         <div class="field-error" id="err-editPdf" hidden></div>
-        <p class="pdf-hint">If a PDF is selected, links to the Google Drive viewer and direct download will be appended to the description.</p>
+        <p class="pdf-hint">If a file is selected (any kind, up to 100 MB), links to it on Google Drive will be appended to the description.</p>
 
         <div id="statusMsg"></div>
 
@@ -140,7 +140,7 @@
                 editPubDate: Validation.validateDate(document.getElementById('editPubDate').value, offsetMinutes)
             };
             const pdf = document.getElementById('editPdf').files[0];
-            const pdfError = pdf ? Validation.validatePdfFile(pdf.name, pdf.size, pdf.type) : null;
+            const pdfError = pdf ? Validation.validateResourceFile(pdf.name, pdf.size) : null;
             results.editPdf = pdfError ? {ok: false, error: pdfError} : {ok: true};
             // An episode that already has a date does not need it changed, so only a changed date is checked.
             if (document.getElementById('editPubDate').value === initialDate) results.editPubDate = {ok: true};
@@ -152,7 +152,7 @@
         const counters = [
             liveCounter('editSpeaker', Validation.LIMITS.speakerMax, Validation.cleanLine),
             liveCounter('editTitle', Validation.LIMITS.titleMax, Validation.cleanLine),
-            liveCounter('editDescription', Validation.LIMITS.description, v => Validation.cleanText(v).replace(/Please view the <a href="[^"]*">presentation slides on Google Drive<\/a> or view the <a href="[^"]*">PDF directly here<\/a>\./g, '').trim())
+            liveCounter('editDescription', Validation.LIMITS.description, v => Validation.cleanText(v).replace(/Please view the <a href="[^"]*">presentation (?:slides|resources) on Google Drive<\/a> or (?:view|download) the <a href="[^"]*">(?:PDF|file) directly here<\/a>\./g, '').trim())
         ];
 
         function formatDuration(seconds) {
@@ -228,7 +228,7 @@
             return speaker ? `${speaker}${SEPARATOR}${title}` : title;
         }
 
-        // Finds the Google Drive files an episode uses: the audio, and any slides linked in the description.
+        // Finds the Google Drive files an episode uses: the audio, and any resources linked in the description.
         function findAttachments(entry) {
             const list = [];
             if (entry.enclosureUrl) list.push({label: 'Audio recording', kind: 'audio', urls: [entry.enclosureUrl]});
@@ -239,7 +239,7 @@
                 const m = href.match(/\/d\/([\w-]{10,})/) || href.match(/[?&]id=([\w-]{10,})/);
                 const key = m ? m[1] : href;
                 if (!byId.has(key)) {
-                    const att = {label: 'Presentation slides (PDF)', kind: 'pdf', urls: []};
+                    const att = {label: 'Presentation resources', kind: 'resource', urls: []};
                     byId.set(key, att);
                     list.push(att);
                 }
@@ -255,7 +255,7 @@
             const items = findAttachments(entry);
             ul.innerHTML = '';
             if (items.length === 0) {
-                ul.innerHTML = '<li class="att-msg neutral">No audio or slides attached.</li>';
+                ul.innerHTML = '<li class="att-msg neutral">No audio or resources attached.</li>';
                 return;
             }
             const rows = items.map(item => {

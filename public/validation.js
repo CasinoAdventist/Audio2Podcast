@@ -8,8 +8,12 @@
         speakerMax: 59, // "fewer than 60 characters"
         titleMax: 59,
         audioMB: 500,
-        pdfMB: 50
+        resourceMB: 100
     };
+
+    // The audio types Apple Podcasts accepts in a feed, and the content type written for each.
+    const AUDIO_TYPES = {'.mp3': 'audio/mpeg', '.m4a': 'audio/x-m4a', '.mp4': 'audio/mp4'};
+    const AUDIO_EXTENSIONS = Object.keys(AUDIO_TYPES);
 
     // Characters XML cannot hold (control characters except tab/newline, FFFE/FFFF, lone surrogates)
     // plus invisible text-direction overrides, which can be used to disguise text.
@@ -53,7 +57,7 @@
     }
 
     // The sentence the app adds itself when slides are attached. It is HTML, so it is not part of the 500 characters.
-    const SLIDES_SENTENCE = /Please view the <a href="[^"]*">presentation slides on Google Drive<\/a> or view the <a href="[^"]*">PDF directly here<\/a>\./g;
+    const SLIDES_SENTENCE = /Please view the <a href="[^"]*">presentation (?:slides|resources) on Google Drive<\/a> or (?:view|download) the <a href="[^"]*">(?:PDF|file) directly here<\/a>\./g;
 
     function validateDescription(value) {
         const v = cleanText(value);
@@ -93,19 +97,28 @@
         return { ok: true, value: date };
     }
 
+    function extensionOf(name) {
+        const m = String(name ?? '').toLowerCase().match(/\.[a-z0-9]+$/);
+        return m ? m[0] : '';
+    }
+
     function validateAudioFile(name, sizeBytes, type) {
-        if (name !== undefined && !/\.mp3$/i.test(name)) return 'The audio must be an MP3 file (its name ends in .mp3). Most recording apps can export as MP3.';
-        if (type && !/^(audio\/mpeg|audio\/mp3|audio\/x-mpeg|application\/octet-stream)/i.test(type)) return 'The audio must be an MP3 file.';
+        if (name !== undefined && !AUDIO_EXTENSIONS.includes(extensionOf(name))) {
+            if (['.wav', '.flac'].includes(extensionOf(name))) {
+                return `${extensionOf(name).slice(1).toUpperCase()} files cannot be used, because Apple Podcasts does not accept them. Please export the recording as MP3 or M4A first, then choose that file.`;
+            }
+            return 'That audio type cannot be used. Please use an MP3 or M4A file (export the recording as MP3 or M4A first).';
+        }
+        if (type && !/^(audio\/|video\/mp4|application\/ogg|application\/octet-stream)/i.test(type)) return 'That does not look like an audio file.';
         if (sizeBytes > LIMITS.audioMB * 1048576) return `The audio file is too big (limit ${LIMITS.audioMB} MB).`;
         return null;
     }
 
-    function validatePdfFile(name, sizeBytes, type) {
-        if (name !== undefined && !/\.pdf$/i.test(name)) return 'The slides must be a PDF file (its name ends in .pdf).';
-        if (type && !/^(application\/pdf|application\/octet-stream)/i.test(type)) return 'The slides must be a PDF file.';
-        if (sizeBytes > LIMITS.pdfMB * 1048576) return `The slides file is too big (limit ${LIMITS.pdfMB} MB).`;
+    /** Resources can be any kind of file, as long as it is not too big. */
+    function validateResourceFile(name, sizeBytes) {
+        if (sizeBytes > LIMITS.resourceMB * 1048576) return `The resources file is too big (limit ${LIMITS.resourceMB} MB).`;
         return null;
     }
 
-    return { LIMITS, cleanLine, cleanText, validateSpeaker, validateTitle, validateDescription, parseOffset, dateFromLocal, validateDate, validateAudioFile, validatePdfFile, length };
+    return { LIMITS, cleanLine, cleanText, validateSpeaker, validateTitle, validateDescription, parseOffset, dateFromLocal, validateDate, validateAudioFile, validateResourceFile, extensionOf, AUDIO_TYPES, AUDIO_EXTENSIONS, length };
 });

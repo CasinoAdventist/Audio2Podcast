@@ -9,7 +9,7 @@ const {OAuth2Client} = require('google-auth-library');
 const CREDENTIALS_PATH = path.join(__dirname, '../../config/google_app.json');
 const TOKEN_PATH = path.join(__dirname, '../../config/token.json');
 
-// Google Drive folder (Casino) that audio and PDF files are uploaded into.
+// Google Drive folder (Casino) that audio and resource files are uploaded into.
 const DRIVE_FOLDER_ID = process.env.DRIVE_FOLDER_ID || '1vKpgtToyNjGj6pD8hH04NF3fFlV21JHZ';
 
 async function authenticate() {
@@ -61,15 +61,15 @@ async function authenticateCallback(code) {
  * @param {(bytesSent: number) => void} [onProgress] Optional callback with the bytes uploaded so far.
  * @returns file ID
  */
-async function uploadFile(auth, filePath, fileName, onProgress) {
+async function uploadFile(auth, filePath, fileName, onProgress, mimeType = 'audio/mpeg') {
     const drive = google.drive({version: 'v3', auth});
     const fileMetadata = {
         name: fileName,
-        mimeType: 'audio/mpeg',
+        mimeType,
         parents: [DRIVE_FOLDER_ID]
     };
     const media = {
-        mimeType: 'audio/mpeg',
+        mimeType,
         body: fs.createReadStream(filePath)
     };
 
@@ -88,22 +88,22 @@ async function uploadFile(auth, filePath, fileName, onProgress) {
 }
 
 /**
- * Uploads a PDF file to Google Drive.
+ * Uploads a presentation resource (any file; a PDF by default) to Google Drive.
  * @param {OAuth2Client} auth
  * @param {String} filePath
  * @param {String} fileName
  * @param {(bytesSent: number) => void} [onProgress] Optional callback with the bytes uploaded so far.
  * @returns file ID
  */
-async function uploadPdf(auth, filePath, fileName, onProgress) {
+async function uploadPdf(auth, filePath, fileName, onProgress, mimeType = 'application/pdf') {
     const drive = google.drive({version: 'v3', auth});
     const fileMetadata = {
         name: fileName,
-        mimeType: 'application/pdf',
+        mimeType,
         parents: [DRIVE_FOLDER_ID]
     };
     const media = {
-        mimeType: 'application/pdf',
+        mimeType,
         body: fs.createReadStream(filePath)
     };
 
