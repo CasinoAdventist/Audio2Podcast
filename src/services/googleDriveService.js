@@ -10,7 +10,16 @@ const CREDENTIALS_PATH = path.join(__dirname, '../../config/google_app.json');
 const TOKEN_PATH = path.join(__dirname, '../../config/token.json');
 
 // Google Drive folder (Casino) that audio and resource files are uploaded into.
-const DRIVE_FOLDER_ID = process.env.DRIVE_FOLDER_ID || '1vKpgtToyNjGj6pD8hH04NF3fFlV21JHZ';
+// Order of preference: driveFolderId in config/app.json, then the DRIVE_FOLDER_ID
+// environment variable, then the original Casino folder (kept so existing setups keep working).
+function configuredFolderId() {
+    try {
+        const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../config/app.json')));
+        if (cfg && typeof cfg.driveFolderId === 'string' && cfg.driveFolderId.trim()) return cfg.driveFolderId.trim();
+    } catch (e) { /* no config file or unreadable: fall through */ }
+    return null;
+}
+const DRIVE_FOLDER_ID = configuredFolderId() || process.env.DRIVE_FOLDER_ID || '1vKpgtToyNjGj6pD8hH04NF3fFlV21JHZ';
 
 async function authenticate() {
     const credentials = JSON.parse(fs.readFileSync(CREDENTIALS_PATH));
