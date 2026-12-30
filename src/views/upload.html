@@ -134,7 +134,7 @@
 
         <label for="pubDate">Date and time <span id="zoneLabel"></span> <button type="button" id="todayBtn" class="small secondary">Today</button></label>
         <input type="datetime-local" id="pubDate" name="pubDate" required>
-        <div class="field-hint" id="dateHint">Starts as the most recent Saturday at 11:00. It must be in the past.</div>
+        <div class="field-hint" id="dateHint">Starts as the most recent Saturday at 11:00. It can be any time up to the end of today.</div>
         <div class="field-error" id="err-pubDate" hidden></div>
 
         <label for="audio">Audio File (MP3 or M4A):</label>
@@ -201,7 +201,7 @@
                 setPercent(100);
                 track.classList.add('finished');
                 form.reset();
-                fetch('/api/files/settings').then(r => r.json()).then(st => { document.getElementById('pubDate').value = st.defaultLocal; document.getElementById('pubDate').max = st.nowLocal; document.getElementById('dateHint').textContent = 'Starts as the most recent Saturday at 11:00. It must be in the past.'; todaySetting = st.today; }).catch(() => {});
+                fetch('/api/files/settings').then(r => r.json()).then(st => { document.getElementById('pubDate').value = st.defaultLocal; document.getElementById('pubDate').max = st.maxLocal; document.getElementById('dateHint').textContent = 'Starts as the most recent Saturday at 11:00. It can be any time up to the end of today.'; todaySetting = st.today; }).catch(() => {});
                 ['speaker', 'title', 'description'].forEach(id => document.getElementById(id).dispatchEvent(new Event('input')));
                 FIELDS.forEach(id => fieldError(id, ''));
                 button.disabled = false;
@@ -244,7 +244,7 @@
             offsetMinutes = Validation.parseOffset(s.utcOffset);
             document.getElementById('zoneLabel').textContent = `(${s.utcOffset})`;
             const box = document.getElementById('pubDate');
-            box.max = s.nowLocal;
+            box.max = s.maxLocal;
             if (!box.value) box.value = s.defaultLocal;
             todaySetting = s.today;
         }).catch(() => {});
@@ -254,9 +254,7 @@
         document.getElementById('todayBtn').addEventListener('click', () => {
             if (!todaySetting) return;
             document.getElementById('pubDate').value = todaySetting.value;
-            document.getElementById('dateHint').textContent = todaySetting.usedNow
-                ? 'It is before 11:00 today, so the current time was used (dates cannot be in the future).'
-                : 'Set to today at 11:00.';
+            document.getElementById('dateHint').textContent = 'Set to today at 11:00.';
             checkField('pubDate');
         });
 

@@ -93,7 +93,10 @@
         const date = dateFromLocal(text, offsetMinutes);
         if (!date) return { ok: false, error: 'That is not a valid date and time.' };
         if (date.getTime() < Date.UTC(2000, 0, 1)) return { ok: false, error: 'The date must be in the year 2000 or later.' };
-        if (date.getTime() > now) return { ok: false, error: 'The date and time must be in the past.' };
+        // Any time up to the end of today (in the feed's time zone) is allowed, e.g. a recording made at 9am.
+        const clock = new Date(now + offsetMinutes * 60000);
+        const endOfToday = Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth(), clock.getUTCDate() + 1) - offsetMinutes * 60000;
+        if (date.getTime() >= endOfToday) return { ok: false, error: 'The date cannot be after today.' };
         return { ok: true, value: date };
     }
 

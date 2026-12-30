@@ -51,25 +51,22 @@ function clockToLocalInput(clockMs) {
     return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
-/**
- * The default date for a new episode: the most recent Saturday at 11:00 (today, if it is Saturday and
- * 11:00 has passed). It is never in the future, so a Saturday morning before 11:00 gives last Saturday.
- */
+/** The default date for a new episode: the most recent Saturday at 11:00 (today, if it is Saturday, even before 11:00). */
 function lastSaturdayAt11(now = new Date(), offsetMinutes = configuredOffsetMinutes()) {
     const clock = new Date(now.getTime() + offsetMinutes * 60000);
     const daysBack = (clock.getUTCDay() + 1) % 7; // Saturday 0, Sunday 1, ... Friday 6
-    let candidate = Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth(), clock.getUTCDate() - daysBack, 11, 0);
-    if (candidate > clock.getTime()) candidate -= 7 * 86400000;
-    return clockToLocalInput(candidate);
+    return clockToLocalInput(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth(), clock.getUTCDate() - daysBack, 11, 0));
 }
 
-/** Today at 11:00, or the current time if 11:00 today has not arrived yet (dates cannot be in the future). */
+/** Today at 11:00 in the feed's time zone. */
 function todayAt11(now = new Date(), offsetMinutes = configuredOffsetMinutes()) {
     const clock = new Date(now.getTime() + offsetMinutes * 60000);
-    const eleven = Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth(), clock.getUTCDate(), 11, 0);
-    return eleven <= clock.getTime()
-        ? {value: clockToLocalInput(eleven), usedNow: false}
-        : {value: toLocalInput(now, offsetMinutes), usedNow: true};
+    return {value: clockToLocalInput(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth(), clock.getUTCDate(), 11, 0))};
 }
 
-module.exports = {lastSaturdayAt11, todayAt11, configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput, seasonOf};
+/** The latest time the date box accepts: the last minute of today. */
+function endOfToday(now = new Date(), offsetMinutes = configuredOffsetMinutes()) {
+    return toLocalInput(now, offsetMinutes).slice(0, 10) + 'T23:59';
+}
+
+module.exports = {lastSaturdayAt11, todayAt11, endOfToday, configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput, seasonOf};

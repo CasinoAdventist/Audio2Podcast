@@ -128,7 +128,7 @@
         fetch('/api/files/settings').then(r => r.json()).then(st => {
             offsetMinutes = Validation.parseOffset(st.utcOffset);
             document.getElementById('editZoneLabel').textContent = `(${st.utcOffset})`;
-            document.getElementById('editPubDate').max = st.nowLocal;
+            document.getElementById('editPubDate').max = st.maxLocal;
         }).catch(() => {});
 
         // Checks every box on the form, showing problems next to each one. Returns true if all are fine.

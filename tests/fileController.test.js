@@ -481,7 +481,7 @@ describe('input checks (server side)', () => {
     test('rejects a date in the future', async () => {
         const { processRequest } = require('../src/controllers/fileController');
         await processRequest(mockRes, audio, 'Ann', 'Hope', '', null, false, '2999-01-01T10:00');
-        expect(errorsOf().pubDate).toMatch(/in the past/);
+        expect(errorsOf().pubDate).toMatch(/after today/);
     });
 
     test.each(['talk.wav', 'talk.flac'])('rejects %s and says to export as MP3 or M4A', async name => {
