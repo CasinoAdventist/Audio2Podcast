@@ -39,6 +39,10 @@
             </div>
         </form>
     </dialog>
+    <style>
+        .drive-found { color: #2e9e2e; font-weight: bold; margin-top: 4px; }
+        .drive-found[hidden] { display: none; }
+    </style>
     <script>
         function setMark(id, ok) {
             const el = document.getElementById(id);
@@ -91,6 +95,7 @@
         <label for="audio"><span id="audioLabel">Audio File (MP3 or M4A):</span> <button type="button" id="driveModeBtn" class="small secondary">Already Manually Uploaded ...</button></label>
         <input type="file" id="audio" name="audio" accept=".mp3,.m4a,.mp4,audio/mpeg,audio/mp4,audio/x-m4a" required>
         <input type="text" id="driveFileName" autocomplete="off" spellcheck="false" placeholder="File name in the Drive folder, e.g. Sermon 27 Dec.mp3" hidden>
+        <div class="drive-found" id="driveFound" hidden></div>
         <div class="field-hint">Files over 1GB should be uploaded manually</div>
         <div class="field-error" id="err-audio" hidden></div>
 
@@ -270,13 +275,37 @@
             document.getElementById('audio').hidden = on;
             if (on) document.getElementById('audio').value = '';
             else driveInput.value = '';
+            clearTimeout(driveTimer);
+            driveCheckRun++;
+            driveFound.hidden = true;
             document.getElementById('audioLabel').textContent = on ? 'Audio file name in Drive:' : 'Audio File (MP3 or M4A):';
             driveBtn.textContent = on ? 'Choose a file instead' : 'Already Manually Uploaded ...';
             fieldError('audio', '');
             (on ? driveInput : document.getElementById('audio')).focus();
         }
         driveBtn.addEventListener('click', () => setDriveMode(driveInput.hidden));
-        driveInput.addEventListener('input', () => fieldError('audio', ''));
+
+        // The typed name is checked in Drive as it is entered (after a short pause, or on leaving the box).
+        // A green tick shows when the file is found; a problem is shown in red. Upload then just uses that file.
+        const driveFound = document.getElementById('driveFound');
+        let driveChecked = null; // {name, file} for the name that was found
+        let driveCheckRun = 0;
+        let driveTimer = null;
+        function clearDriveCheck() {
+            driveChecked = null;
+            driveFound.hidden = true;
+            fieldError('audio', '');
+        }
+        driveInput.addEventListener('input', () => {
+            clearTimeout(driveTimer);
+            clearDriveCheck();
+            driveCheckRun++;
+            if (driveInput.value.trim()) driveTimer = setTimeout(() => checkDriveName(false), 700);
+        });
+        driveInput.addEventListener('blur', () => {
+            clearTimeout(driveTimer);
+            if (driveInput.value.trim() && !driveChecked) checkDriveName(false);
+        });
 
         const DRIVE_PROBLEMS = {
             empty: () => 'Type the name of the audio file in the Drive folder.',
@@ -289,14 +318,15 @@
             'empty-file': n => `The file "${n}" in Drive is empty (0 bytes).`
         };
 
-        // Looks in the Drive folder for the file whose name was typed in (for example a large file uploaded by
-        // hand). Any problem is shown under the box, before anything is changed. Returns the extra form fields,
-        // or null (not found, a problem, or Cancel).
-        async function askAboutDriveRecording() {
+        // Asks the app whether the typed name is a file in the Drive folder. Shows the tick or the problem.
+        // Returns the answer ({audio, resource}) when the file was found, otherwise null.
+        async function checkDriveName(withResource) {
             const driveName = driveInput.value.trim();
-            const problem = code => { fieldError('audio', (DRIVE_PROBLEMS[code] || DRIVE_PROBLEMS.drive)(driveName)); driveInput.focus(); return null; };
+            const run = ++driveCheckRun;
+            const problem = code => { fieldError('audio', (DRIVE_PROBLEMS[code] || DRIVE_PROBLEMS.drive)(driveName)); return null; };
             if (!driveName) return problem('empty');
             if (!/\.(mp3|m4a|mp4)$/i.test(driveName)) return problem('extension');
+            driveFound.hidden = true;
             let found;
             try {
                 const pdfFile = document.getElementById('pdf').files[0];
@@ -308,16 +338,27 @@
                         title: document.getElementById('title').value,
                         pubDate: document.getElementById('pubDate').value,
                         audioName: '',
-                        resourceName: pdfFile ? pdfFile.name : '',
+                        resourceName: withResource && pdfFile ? pdfFile.name : '',
                         lookForDriveAudio: true,
                         driveFileName: driveName
                     })
                 });
                 found = await res.json();
-            } catch (e) { return problem('drive'); }
+            } catch (e) { found = {problem: 'drive'}; }
+            if (run !== driveCheckRun || driveName !== driveInput.value.trim()) return null; // typed again meanwhile
             if (found.problem) return problem(found.problem);
-            const choice = await askDialog('Recording already in Drive', found.audio.name, false);
-            if (choice !== 'use') return null;
+            fieldError('audio', '');
+            driveChecked = {name: driveName, file: found.audio};
+            driveFound.textContent = '\u2713 Found in Drive: ' + found.audio.name;
+            driveFound.hidden = false;
+            return found;
+        }
+
+        // On Upload with a Drive file name: makes sure the name was found, then goes ahead with that file.
+        // A resources file that is already in Drive is still offered as Use existing / Upload / Cancel.
+        async function askAboutDriveRecording() {
+            const found = await checkDriveName(true);
+            if (!found) { driveInput.focus(); return null; }
             const extra = {useExistingAudio: found.audio.id};
             if (found.resource) {
                 const rChoice = await askDialog('Resources file', found.resource.name);
