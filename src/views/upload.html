@@ -88,12 +88,11 @@
         <input type="datetime-local" id="pubDate" name="pubDate" required>
         <div class="field-error" id="err-pubDate" hidden></div>
 
-        <label for="audio">Audio File (MP3 or M4A):</label>
+        <label for="audio"><span id="audioLabel">Audio File (MP3 or M4A):</span> <button type="button" id="driveModeBtn" class="small secondary">Already Manually Uploaded ...</button></label>
         <input type="file" id="audio" name="audio" accept=".mp3,.m4a,.mp4,audio/mpeg,audio/mp4,audio/x-m4a" required>
+        <input type="text" id="driveFileName" autocomplete="off" spellcheck="false" placeholder="File name in the Drive folder, e.g. Sermon 27 Dec.mp3" hidden>
         <div class="field-hint">Files over 1GB should be uploaded manually</div>
         <div class="field-error" id="err-audio" hidden></div>
-        <label for="driveFileName">Or the name of an audio file already in the Drive folder:</label>
-        <input type="text" id="driveFileName" autocomplete="off" spellcheck="false" placeholder="for example Sermon 27 Dec.mp3">
 
         <label for="pdf">Presentation Resources (optional):</label>
         <input type="file" id="pdf" name="pdf">
@@ -154,6 +153,7 @@
                 setPercent(100);
                 track.classList.add('finished');
                 form.reset();
+                setDriveMode(false);
                 fetch('/api/files/settings').then(r => r.json()).then(st => { document.getElementById('pubDate').value = st.defaultLocal; document.getElementById('pubDate').max = st.maxLocal; initToggle(st); }).catch(() => {});
                 ['speaker', 'title', 'description'].forEach(id => document.getElementById(id).dispatchEvent(new Event('input')));
                 FIELDS.forEach(id => fieldError(id, ''));
@@ -225,21 +225,15 @@
 
         form.addEventListener('submit', event => {
             event.preventDefault();
-            // With no audio file chosen, the recording may already be in Drive (checked below).
-            const noAudio = !fileOf('audio');
-            const driveName = document.getElementById('driveFileName').value.trim();
-            if (!noAudio && driveName) {
-                fieldError('audio', 'Choose a file, or type the name of a file in Drive, but not both.');
-                return;
-            }
-            const allGood = FIELDS.filter(id => !(id === 'audio' && noAudio)).map(checkField).every(Boolean);
+            const driveMode = !document.getElementById('driveFileName').hidden;
+            const allGood = FIELDS.filter(id => !(id === 'audio' && driveMode)).map(checkField).every(Boolean);
             if (!allGood) {
                 const first = FIELDS.find(id => !document.getElementById('err-' + id).hidden);
                 if (first) document.getElementById(first).focus();
                 return;
             }
             button.disabled = true;
-            if (noAudio) {
+            if (driveMode) {
                 askAboutDriveRecording().then(extra => {
                     if (extra) startUpload(extra);
                     else button.disabled = false;
@@ -267,11 +261,45 @@
                 dlg.showModal();
             });
         }
-        // No audio file was chosen. Looks in the Drive folder for the file whose name was typed in (for example a
-        // large file uploaded by hand). If there is one the person can use it; if not, a message says so.
+        // "Already Manually Uploaded": toggles the Audio File box between choosing a file and typing the name
+        // of a file that is already in the Drive folder.
+        const driveBtn = document.getElementById('driveModeBtn');
+        const driveInput = document.getElementById('driveFileName');
+        function setDriveMode(on) {
+            driveInput.hidden = !on;
+            document.getElementById('audio').hidden = on;
+            if (on) document.getElementById('audio').value = '';
+            else driveInput.value = '';
+            document.getElementById('audioLabel').textContent = on ? 'Audio file name in Drive:' : 'Audio File (MP3 or M4A):';
+            driveBtn.textContent = on ? 'Choose a file instead' : 'Already Manually Uploaded ...';
+            fieldError('audio', '');
+            (on ? driveInput : document.getElementById('audio')).focus();
+        }
+        driveBtn.addEventListener('click', () => setDriveMode(driveInput.hidden));
+        driveInput.addEventListener('input', () => fieldError('audio', ''));
+
+        const DRIVE_PROBLEMS = {
+            empty: () => 'Type the name of the audio file in the Drive folder.',
+            extension: () => 'The name must end in .mp3, .m4a or .mp4 (the file type).',
+            'not-signed-in': () => 'Google is not signed in. Click Authenticate at the top of the page, then try again.',
+            scope: () => 'Google needs a new sign-in for wider Drive access. Click Authenticate at the top of the page, allow access, then try again.',
+            drive: () => 'Could not reach Google Drive. Check this computer is online, then try again.',
+            'not-found': n => `No audio file named "${n}" was found in the Drive folder. Check the spelling, and that the file is in the folder set on the Settings page.`,
+            multiple: n => `More than one file named "${n}" is in the Drive folder, so the app cannot tell which to use. Rename or delete the extras in Drive, then try again.`,
+            'empty-file': n => `The file "${n}" in Drive is empty (0 bytes).`
+        };
+
+        // Looks in the Drive folder for the file whose name was typed in (for example a large file uploaded by
+        // hand). Any problem is shown under the box, before anything is changed. Returns the extra form fields,
+        // or null (not found, a problem, or Cancel).
         async function askAboutDriveRecording() {
-            const driveName = document.getElementById('driveFileName').value.trim();
+            const driveName = driveInput.value.trim();
+            const problem = code => { fieldError('audio', (DRIVE_PROBLEMS[code] || DRIVE_PROBLEMS.drive)(driveName)); driveInput.focus(); return null; };
+            if (!driveName) return problem('empty');
+            if (!/\.(mp3|m4a|mp4)$/i.test(driveName)) return problem('extension');
+            let found;
             try {
+                const pdfFile = document.getElementById('pdf').files[0];
                 const res = await fetch('/api/files/check-duplicates', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
@@ -280,22 +308,23 @@
                         title: document.getElementById('title').value,
                         pubDate: document.getElementById('pubDate').value,
                         audioName: '',
+                        resourceName: pdfFile ? pdfFile.name : '',
                         lookForDriveAudio: true,
                         driveFileName: driveName
                     })
                 });
-                const found = await res.json();
-                if (found.audio) {
-                    const choice = await askDialog('Recording already in Drive', found.audio.name, false);
-                    if (choice === 'use') return {useExistingAudio: found.audio.id};
-                    return null;
-                }
-            } catch (e) { /* could not check: fall through to the normal message */ }
-            fieldError('audio', driveName
-                ? `No audio file named "${driveName}" was found in the Drive folder. Check the name, including .mp3 or .m4a.`
-                : 'Please choose an MP3 or M4A audio file, or type the name of one already in the Drive folder.');
-            document.getElementById((driveName ? 'driveFileName' : 'audio')).focus();
-            return null;
+                found = await res.json();
+            } catch (e) { return problem('drive'); }
+            if (found.problem) return problem(found.problem);
+            const choice = await askDialog('Recording already in Drive', found.audio.name, false);
+            if (choice !== 'use') return null;
+            const extra = {useExistingAudio: found.audio.id};
+            if (found.resource) {
+                const rChoice = await askDialog('Resources file', found.resource.name);
+                if (rChoice === 'cancel') return null;
+                if (rChoice === 'use') extra.useExistingResource = found.resource.id;
+            }
+            return extra;
         }
 
         async function askAboutDuplicates() {

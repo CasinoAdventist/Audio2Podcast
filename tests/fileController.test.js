@@ -6,7 +6,11 @@ jest.mock('get-audio-duration');
 jest.mock('../src/services/driveDuration');
 jest.mock('../src/feed');
 jest.mock('formidable');
-jest.mock('../src/config', () => ({get: () => ({feedRepo: '/feed', feedBranch: 'main'})}));
+jest.mock('../src/config', () => ({
+    get: () => ({feedRepo: '/feed', feedBranch: 'main', google: {token: {}}}),
+    googleTokenOk: jest.fn(() => true)
+}));
+const config = require('../src/config');
 
 const formidable = require('formidable');
 const googleDriveService = require('../src/services/googleDriveService');
@@ -637,18 +641,73 @@ describe('duplicate files in Drive', () => {
             expect(mockRes.status).toHaveBeenCalledWith(400);
         });
 
-        test('checkDuplicates finds the typed Drive file name when no audio file is chosen', async () => {
+        const lookup = async (body = {}) => {
             const {checkDuplicates} = require('../src/controllers/fileController');
-            await checkDuplicates({body: {speaker: 'Ann', title: 'Hope', pubDate: '2026-12-26T11:00', audioName: '', lookForDriveAudio: true, driveFileName: ' Big sermon.m4a '}}, mockRes);
+            await checkDuplicates({body: {speaker: 'Ann', title: 'Hope', pubDate: '2026-12-26T11:00', audioName: '', lookForDriveAudio: true, driveFileName: 'Big sermon.m4a', ...body}}, mockRes);
+            return mockRes.json.mock.calls[0][0];
+        };
+
+        test('the typed Drive file name is found (spaces around it ignored)', async () => {
+            const answer = await lookup({driveFileName: ' Big sermon.m4a '});
             expect(googleDriveService.findFilesByName).toHaveBeenCalledWith(expect.anything(), 'Big sermon.m4a');
-            expect(mockRes.json).toHaveBeenCalledWith({audio: big, resource: null});
+            expect(answer).toEqual({audio: big, resource: null, problem: null});
         });
 
-        test('checkDuplicates ignores a typed name that is not an audio file', async () => {
-            const {checkDuplicates} = require('../src/controllers/fileController');
-            googleDriveService.findFilesByName.mockResolvedValue([{id: 'x', name: 'notes.docx'}]);
-            await checkDuplicates({body: {speaker: 'Ann', title: 'Hope', audioName: '', lookForDriveAudio: true, driveFileName: 'notes.docx'}}, mockRes);
-            expect(mockRes.json).toHaveBeenCalledWith({audio: null, resource: null});
+        test('an empty name is refused before Drive is asked', async () => {
+            expect((await lookup({driveFileName: '  '})).problem).toBe('empty');
+            expect(googleDriveService.findFilesByName).not.toHaveBeenCalled();
+        });
+
+        test('a name without an audio extension is refused before Drive is asked', async () => {
+            expect((await lookup({driveFileName: 'notes.docx'})).problem).toBe('extension');
+            expect((await lookup({driveFileName: 'Big sermon'})).problem).toBe('extension');
+            expect(googleDriveService.findFilesByName).not.toHaveBeenCalled();
+        });
+
+        test('no name match is "not-found"', async () => {
+            googleDriveService.findFilesByName.mockResolvedValue([]);
+            expect((await lookup()).problem).toBe('not-found');
+        });
+
+        test('more than one file with that name is "multiple"', async () => {
+            googleDriveService.findFilesByName.mockResolvedValue([big, {...big, id: 'big-2'}]);
+            expect((await lookup()).problem).toBe('multiple');
+        });
+
+        test('an empty (0 byte) file is refused', async () => {
+            googleDriveService.findFilesByName.mockResolvedValue([{...big, size: 0}]);
+            expect((await lookup()).problem).toBe('empty-file');
+        });
+
+        test('Google not signed in, or signed in with the old narrow access', async () => {
+            googleDriveService.authenticate.mockRejectedValueOnce(new Error('No token found'));
+            expect((await lookup()).problem).toBe('not-signed-in');
+            mockRes.json.mockClear();
+            config.googleTokenOk.mockReturnValueOnce(false);
+            expect((await lookup()).problem).toBe('scope');
+            expect(googleDriveService.findFilesByName).not.toHaveBeenCalled();
+        });
+
+        test('Drive refusing the sign-in, or being unreachable, are told apart', async () => {
+            googleDriveService.findFilesByName.mockRejectedValueOnce(new Error('Error looking in Google Drive: invalid_grant'));
+            expect((await lookup()).problem).toBe('not-signed-in');
+            mockRes.json.mockClear();
+            googleDriveService.findFilesByName.mockRejectedValueOnce(new Error('Error looking in Google Drive: getaddrinfo ENOTFOUND'));
+            expect((await lookup()).problem).toBe('drive');
+        });
+
+        test('a resources file already in Drive is reported too', async () => {
+            googleDriveService.findFilesByName.mockImplementation(async (a, name) => (name === 'Big sermon.m4a' ? [big] : [{id: 'r1', name, size: 5}]));
+            const answer = await lookup({resourceName: 'slides.pptx'});
+            expect(answer.resource).toEqual({id: 'r1', name: '2026-12-26 Ann - Hope.pptx', size: 5});
+        });
+
+        test('an empty recording in Drive stops the upload before anything is changed', async () => {
+            const {processRequest} = require('../src/controllers/fileController');
+            googleDriveService.getAudioInFolder.mockResolvedValue({...big, size: 0});
+            await processRequest(mockRes, null, 'Ann', 'Hope', 'd', null, false, '2026-12-26T11:00', {audioId: 'big-1'});
+            expect(googleDriveService.shareFile).not.toHaveBeenCalled();
+            expect(githubService.pushChanges).not.toHaveBeenCalled();
         });
     });
 });
