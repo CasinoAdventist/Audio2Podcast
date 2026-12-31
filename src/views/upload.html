@@ -79,6 +79,20 @@
 
     <form id="uploadForm" action="/api/files/upload" method="POST" enctype="multipart/form-data" novalidate>
         <h2>Add New Episode (Sermon, etc)</h2>
+        <label for="audio"><span id="audioLabel">Audio File (MP3 or M4A):</span> <button type="button" id="driveModeBtn" class="small secondary">Already Manually Uploaded ...</button></label>
+        <input type="file" id="audio" name="audio" accept=".mp3,.m4a,.mp4,audio/mpeg,audio/mp4,audio/x-m4a" required>
+        <div class="drive-row" id="driveRow" hidden>
+            <span class="drive-tick" id="driveFound" title="Found in Drive" hidden>&#10003;</span>
+            <input type="text" id="driveFileName" autocomplete="off" spellcheck="false" placeholder="File name in the Drive folder, e.g. Sermon 27 Dec.mp3" hidden>
+        </div>
+        <div class="field-hint">Files over 1GB should be uploaded manually</div>
+        <div class="field-error" id="err-audio" hidden></div>
+
+        <label for="pdf">Presentation Resources (optional):</label>
+        <input type="file" id="pdf" name="pdf">
+        <div class="field-hint">Any kind of file, up to 1 GB.</div>
+        <div class="field-error" id="err-pdf" hidden></div>
+
         <label for="speaker">Speaker Name <span class="counter" id="count-speaker"></span></label>
         <input type="text" id="speaker" name="speaker" required>
         <div class="field-error" id="err-speaker" hidden></div>
@@ -94,20 +108,6 @@
         <label for="pubDate">Date and time <span id="zoneLabel"></span> <button type="button" id="todayBtn" class="small secondary">&#8644; Today</button></label>
         <input type="datetime-local" id="pubDate" name="pubDate" required>
         <div class="field-error" id="err-pubDate" hidden></div>
-
-        <label for="audio"><span id="audioLabel">Audio File (MP3 or M4A):</span> <button type="button" id="driveModeBtn" class="small secondary">Already Manually Uploaded ...</button></label>
-        <input type="file" id="audio" name="audio" accept=".mp3,.m4a,.mp4,audio/mpeg,audio/mp4,audio/x-m4a" required>
-        <div class="drive-row" id="driveRow" hidden>
-            <span class="drive-tick" id="driveFound" title="Found in Drive" hidden>&#10003;</span>
-            <input type="text" id="driveFileName" autocomplete="off" spellcheck="false" placeholder="File name in the Drive folder, e.g. Sermon 27 Dec.mp3" hidden>
-        </div>
-        <div class="field-hint">Files over 1GB should be uploaded manually</div>
-        <div class="field-error" id="err-audio" hidden></div>
-
-        <label for="pdf">Presentation Resources (optional):</label>
-        <input type="file" id="pdf" name="pdf">
-        <div class="field-hint">Any kind of file, up to 1 GB.</div>
-        <div class="field-error" id="err-pdf" hidden></div>
 
         <button type="submit" id="uploadButton">Upload</button>
     </form>
