@@ -22,20 +22,20 @@
     <form id="settingsForm" autocomplete="off">
         <fieldset>
             <legend>Podcast</legend>
-            <label for="feedRepo">Podcast folder on this computer</label>
+            <label for="feedRepo">Podcast folder</label>
             <input type="text" id="feedRepo" spellcheck="false">
             <p class="hint">The folder where the Podcast repo from GitHub was downloaded.</p>
             <label for="feedBranch">GitHub branch</label>
             <input type="text" id="feedBranch" spellcheck="false">
             <label for="utcOffset">Time zone (hours from UTC, like +10:00)</label>
             <input type="text" id="utcOffset" spellcheck="false">
-            <label for="driveFolderId">Google Drive folder ID</label>
+            <label for="driveFolderId">Google Drive folder</label>
             <input type="text" id="driveFolderId" spellcheck="false">
         </fieldset>
         <fieldset>
             <legend>Google</legend>
             <p>Status: <span id="googleStatus">checking...</span>
-                <a href="/api/auth/google?force=1" id="googleSignIn">Sign in to Google</a></p>
+                <a href="/api/auth/google?force=1" id="googleSignIn" hidden>Sign in to Google</a></p>
             <p class="hint">Fill in the details below and click <b>Save</b> first, then sign in with the Casino Google account.</p>
             <label for="googleFile">Load from the file Google gave you (optional)</label>
             <input type="file" id="googleFile" accept=".json,application/json">
@@ -82,7 +82,7 @@
             $('ghUsername').value = s.github.username;
             $('ghToken').value = s.github.tokenMasked;
             setStatus($('googleStatus'), s.google.signedIn, 'Signed in', 'Not signed in');
-            $('googleSignIn').textContent = s.google.signedIn ? 'Sign in again' : 'Sign in to Google';
+            $('googleSignIn').hidden = s.google.signedIn;
             setStatus($('githubStatus'), s.github.hasToken, 'Token saved', 'No token saved');
             signOut = {google: false, github: false};
         }
