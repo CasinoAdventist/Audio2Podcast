@@ -597,7 +597,7 @@ describe('duplicate files in Drive', () => {
         const big = {id: 'big-1', name: '2026-12-26 Ann - Hope.m4a', size: 3 * 1024 * 1048576};
         beforeEach(() => {
             googleDriveService.authenticate.mockResolvedValue({getAccessToken: async () => ({token: 'tok'})});
-            googleDriveService.findAudioByBaseName.mockResolvedValue([big]);
+            googleDriveService.getAudioInFolder.mockImplementation(async (a, id) => (id === 'big-1' ? big : null));
             googleDriveService.findFilesByName.mockResolvedValue([big]);
             driveDuration.getDriveAudioDuration.mockResolvedValue(3600.4);
         });
@@ -637,11 +637,18 @@ describe('duplicate files in Drive', () => {
             expect(mockRes.status).toHaveBeenCalledWith(400);
         });
 
-        test('checkDuplicates finds it when no audio file name is given', async () => {
+        test('checkDuplicates finds the typed Drive file name when no audio file is chosen', async () => {
             const {checkDuplicates} = require('../src/controllers/fileController');
-            await checkDuplicates({body: {speaker: 'Ann', title: 'Hope', pubDate: '2026-12-26T11:00', audioName: '', lookForDriveAudio: true}}, mockRes);
-            expect(googleDriveService.findAudioByBaseName).toHaveBeenCalledWith(expect.anything(), '2026-12-26 Ann - Hope');
+            await checkDuplicates({body: {speaker: 'Ann', title: 'Hope', pubDate: '2026-12-26T11:00', audioName: '', lookForDriveAudio: true, driveFileName: ' Big sermon.m4a '}}, mockRes);
+            expect(googleDriveService.findFilesByName).toHaveBeenCalledWith(expect.anything(), 'Big sermon.m4a');
             expect(mockRes.json).toHaveBeenCalledWith({audio: big, resource: null});
+        });
+
+        test('checkDuplicates ignores a typed name that is not an audio file', async () => {
+            const {checkDuplicates} = require('../src/controllers/fileController');
+            googleDriveService.findFilesByName.mockResolvedValue([{id: 'x', name: 'notes.docx'}]);
+            await checkDuplicates({body: {speaker: 'Ann', title: 'Hope', audioName: '', lookForDriveAudio: true, driveFileName: 'notes.docx'}}, mockRes);
+            expect(mockRes.json).toHaveBeenCalledWith({audio: null, resource: null});
         });
     });
 });

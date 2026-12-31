@@ -10,7 +10,7 @@ exports.authenticate = async (req, res) => {
     try {
         try {
             // Check if authenticated with Google Drive (unless asked to sign in again).
-            if (req.query.force) throw new Error('Signing in again.');
+            if (req.query.force || !config.googleTokenOk(config.get().google.token)) throw new Error('Signing in again.');
             await authenticate();
             res.status(200).send('Already authenticated. <a href="/settings">Back to settings</a>');
         }
@@ -41,6 +41,8 @@ exports.status = async (req, res) => {
     try {
         const auth = await authenticate();
         await auth.getAccessToken(); // refreshes the token if needed; throws if revoked/expired
+        // A sign-in made before the app needed wider Drive access has to be done again.
+        if (!config.googleTokenOk(config.get().google.token)) return res.json({authenticated: false, reason: 'scope'});
         res.json({authenticated: true});
     } catch (error) {
         res.json({authenticated: false});

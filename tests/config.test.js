@@ -58,7 +58,7 @@ test('update saves and keeps other values', () => {
 test('masked view only ever shows asterisks for secrets', () => {
     config.update(c => {
         c.google.clientSecret = 'GOCSPX-supersecretvalue';
-        c.google.token = {refresh_token: 'refresh-secret'};
+        c.google.token = {refresh_token: 'refresh-secret', scope: 'https://www.googleapis.com/auth/drive'};
         c.github = {username: 'u', token: 'github_pat_supersecrettoken'};
     });
     const m = config.masked();
@@ -74,4 +74,17 @@ test('a broken settings file is set aside, not overwritten', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     expect(config.get().feedBranch).toBe('main');
     expect(fs.readdirSync(dir).some(f => f.startsWith('settings.json.broken-'))).toBe(true);
+});
+
+test('a Google sign-in made with the old narrow access needs signing in again', () => {
+    const old = {access_token: 'a', scope: 'https://www.googleapis.com/auth/drive.file'};
+    const current = {access_token: 'a', scope: 'https://www.googleapis.com/auth/drive'};
+    expect(config.googleTokenOk(old)).toBe(false);
+    expect(config.googleTokenOk(current)).toBe(true);
+    expect(config.googleTokenOk(null)).toBe(false);
+
+    config.update(c => { c.google.token = old; });
+    expect(config.masked().google).toEqual(expect.objectContaining({signedIn: false, needsNewSignIn: true}));
+    config.update(c => { c.google.token = current; });
+    expect(config.masked().google).toEqual(expect.objectContaining({signedIn: true, needsNewSignIn: false}));
 });

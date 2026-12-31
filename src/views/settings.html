@@ -81,7 +81,7 @@
             $('redirectUri').value = s.google.redirectUri;
             $('ghUsername').value = s.github.username;
             $('ghToken').value = s.github.tokenMasked;
-            setStatus($('googleStatus'), s.google.signedIn, 'Signed in', 'Not signed in');
+            setStatus($('googleStatus'), s.google.signedIn, 'Signed in', s.google.needsNewSignIn ? 'Sign in again: the app now needs wider Google Drive access' : 'Not signed in');
             $('googleSignIn').hidden = s.google.signedIn;
             if (!s.github.hasToken) setStatus($('githubStatus'), false, '', 'No token saved');
             else checkGithub();

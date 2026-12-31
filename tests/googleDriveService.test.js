@@ -251,3 +251,24 @@ describe('getFileNames', () => {
         expect(await getFileNames({}, ['good', 'bad'])).toEqual({ good: 'name of good' });
     });
 });
+
+describe('getAudioInFolder', () => {
+    afterEach(() => jest.clearAllMocks());
+    const withFile = data => { google.drive = jest.fn().mockReturnValue({ files: { get: jest.fn(async () => ({ data })) } }); };
+
+    test('accepts an audio file in the podcast folder', async () => {
+        withFile({ id: 'f1', name: 'Big talk.mp3', size: '123', parents: ['folder-1'], trashed: false });
+        const { getAudioInFolder } = require('../src/services/googleDriveService');
+        expect(await getAudioInFolder({}, 'f1')).toEqual({ id: 'f1', name: 'Big talk.mp3', size: 123 });
+    });
+
+    test.each([
+        ['another folder', { id: 'f', name: 'a.mp3', parents: ['elsewhere'], trashed: false }],
+        ['the bin', { id: 'f', name: 'a.mp3', parents: ['folder-1'], trashed: true }],
+        ['a non-audio file', { id: 'f', name: 'a.docx', parents: ['folder-1'], trashed: false }],
+    ])('refuses a file in %s', async (label, data) => {
+        withFile(data);
+        const { getAudioInFolder } = require('../src/services/googleDriveService');
+        expect(await getAudioInFolder({}, 'f')).toBeNull();
+    });
+});

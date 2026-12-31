@@ -10,6 +10,9 @@
 const fs = require('fs');
 const path = require('path');
 
+// Google Drive access the app asks for: the whole Drive, so it can also see, name and share files that
+// were put in the podcast folder by hand (the narrower "drive.file" only sees files the app made).
+const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const DEFAULT_REDIRECT = 'http://localhost:3000/api/auth/google/callback';
 
 const configDir = () => process.env.A2P_CONFIG_DIR || path.join(__dirname, '../config');
@@ -33,6 +36,9 @@ function defaults() {
 }
 
 const str = v => (typeof v === 'string' ? v.trim() : '');
+
+/** True if a saved Google sign-in was made with the access the app needs now. */
+const googleTokenOk = token => !!token && typeof token.scope === 'string' && token.scope.split(/\s+/).includes(GOOGLE_SCOPE);
 
 /** Fills in anything missing so the rest of the app can rely on the shape. */
 function normalize(raw) {
@@ -153,7 +159,8 @@ function masked(settings = get()) {
             clientSecretMasked: mask(settings.google.clientSecret),
             hasClientSecret: !!settings.google.clientSecret,
             redirectUri: settings.google.redirectUri,
-            signedIn: !!settings.google.token
+            signedIn: googleTokenOk(settings.google.token),
+            needsNewSignIn: !!settings.google.token && !googleTokenOk(settings.google.token)
         },
         github: {
             username: settings.github.username,
@@ -163,4 +170,4 @@ function masked(settings = get()) {
     };
 }
 
-module.exports = {get, update, masked, settingsPath, DEFAULT_REDIRECT};
+module.exports = {get, update, masked, settingsPath, googleTokenOk, GOOGLE_SCOPE, DEFAULT_REDIRECT};
