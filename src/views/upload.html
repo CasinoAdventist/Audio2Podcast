@@ -122,6 +122,11 @@
     <script>
         const form = document.getElementById('uploadForm');
         const button = document.getElementById('uploadButton');
+        // While an upload is running the button says so and cannot be clicked again.
+        function setBusy(busy) {
+            button.disabled = busy;
+            button.textContent = busy ? 'Uploading - please wait...' : 'Upload';
+        }
         const panel = document.getElementById('progressPanel');
         const track = document.getElementById('wormTrack');
         const body = document.getElementById('wormBody');
@@ -149,7 +154,7 @@
             errorEl.textContent = 'Something went wrong: ' + message;
             errorEl.hidden = false;
             addLog('STOPPED: ' + message);
-            button.disabled = false;
+            setBusy(false);
         }
 
         function handleLine(line) {
@@ -167,7 +172,7 @@
                 fetch('/api/files/settings').then(r => r.json()).then(st => { document.getElementById('pubDate').value = st.defaultLocal; document.getElementById('pubDate').max = st.maxLocal; initToggle(st); }).catch(() => {});
                 ['speaker', 'title', 'description'].forEach(id => document.getElementById(id).dispatchEvent(new Event('input')));
                 FIELDS.forEach(id => fieldError(id, ''));
-                button.disabled = false;
+                setBusy(false);
             }
         }
 
@@ -242,17 +247,17 @@
                 if (first) document.getElementById(first).focus();
                 return;
             }
-            button.disabled = true;
+            setBusy(true);
             if (driveMode) {
                 askAboutDriveRecording().then(extra => {
                     if (extra) startUpload(extra);
-                    else button.disabled = false;
+                    else setBusy(false);
                 });
                 return;
             }
             askAboutDuplicates().then(extra => {
                 if (extra) startUpload(extra);
-                else button.disabled = false; // cancelled
+                else setBusy(false); // cancelled
             });
         });
 
@@ -443,7 +448,7 @@
                     } catch (e) { /* not a field problem */ }
                     if (shown) {
                         panel.hidden = true;
-                        button.disabled = false;
+                        setBusy(false);
                     } else {
                         showError(xhr.responseText || 'The app refused the upload.');
                     }
