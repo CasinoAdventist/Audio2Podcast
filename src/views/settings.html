@@ -83,8 +83,21 @@
             $('ghToken').value = s.github.tokenMasked;
             setStatus($('googleStatus'), s.google.signedIn, 'Signed in', 'Not signed in');
             $('googleSignIn').hidden = s.google.signedIn;
-            setStatus($('githubStatus'), s.github.hasToken, 'Token saved', 'No token saved');
+            if (!s.github.hasToken) setStatus($('githubStatus'), false, '', 'No token saved');
+            else checkGithub();
             signOut = {google: false, github: false};
+        }
+        // Asks GitHub whether the saved token really works, so "valid" is only shown when GitHub agreed.
+        let githubCheck = 0;
+        function checkGithub() {
+            const mine = ++githubCheck;
+            $('githubStatus').style.color = '';
+            $('githubStatus').textContent = 'checking with GitHub...';
+            fetch('/api/auth/github-status').then(r => r.json()).then(d => {
+                if (mine !== githubCheck) return;
+                if (d.ok) setStatus($('githubStatus'), true, 'Valid token saved', '');
+                else setStatus($('githubStatus'), false, '', 'Token saved, but GitHub did not accept it. ' + (d.message || ''));
+            }).catch(() => { if (mine === githubCheck) setStatus($('githubStatus'), false, '', 'Token saved, but it could not be checked right now.'); });
         }
         function load() {
             return fetch('/api/app-settings').then(r => r.json()).then(fill);
@@ -113,7 +126,7 @@
             e.target.value = '';
         });
         $('googleForget').addEventListener('click', () => { signOut.google = true; $('googleStatus').textContent = 'Will be signed out when you click Save'; });
-        $('githubForget').addEventListener('click', () => { signOut.github = true; $('ghToken').value = ''; $('githubStatus').textContent = 'Token will be removed when you click Save'; });
+        $('githubForget').addEventListener('click', () => { signOut.github = true; githubCheck++; $('ghToken').value = ''; $('githubStatus').textContent = 'Token will be removed when you click Save'; });
 
         $('settingsForm').addEventListener('submit', async e => {
             e.preventDefault();
