@@ -89,12 +89,12 @@
 
         <label for="audio">Audio File (MP3 or M4A):</label>
         <input type="file" id="audio" name="audio" accept=".mp3,.m4a,.mp4,audio/mpeg,audio/mp4,audio/x-m4a" required>
-        <div class="field-hint">WAV and FLAC cannot be used. Export the recording as MP3 or M4A first.</div>
+        <div class="field-hint">Files over 1GB should be uploaded manually</div>
         <div class="field-error" id="err-audio" hidden></div>
 
         <label for="pdf">Presentation Resources (optional):</label>
         <input type="file" id="pdf" name="pdf">
-        <div class="field-hint">Any kind of file, up to 100 MB.</div>
+        <div class="field-hint">Any kind of file, up to 1 GB.</div>
         <div class="field-error" id="err-pdf" hidden></div>
 
         <button type="submit" id="uploadButton">Upload</button>
@@ -222,13 +222,22 @@
 
         form.addEventListener('submit', event => {
             event.preventDefault();
-            const allGood = FIELDS.map(checkField).every(Boolean);
+            // With no audio file chosen, the recording may already be in Drive (checked below).
+            const noAudio = !fileOf('audio');
+            const allGood = FIELDS.filter(id => !(id === 'audio' && noAudio)).map(checkField).every(Boolean);
             if (!allGood) {
                 const first = FIELDS.find(id => !document.getElementById('err-' + id).hidden);
                 if (first) document.getElementById(first).focus();
                 return;
             }
             button.disabled = true;
+            if (noAudio) {
+                askAboutDriveRecording().then(extra => {
+                    if (extra) startUpload(extra);
+                    else button.disabled = false;
+                });
+                return;
+            }
             askAboutDuplicates().then(extra => {
                 if (extra) startUpload(extra);
                 else button.disabled = false; // cancelled
@@ -237,9 +246,10 @@
 
         // Asks Google Drive whether files with these names are already there. For each one that is, the
         // person chooses Use existing, Upload or Cancel. Returns the extra form fields, or null for Cancel.
-        function askDialog(label, name) {
+        function askDialog(label, name, canUpload = true) {
             return new Promise(resolve => {
                 const dlg = document.getElementById('dupDialog');
+                document.getElementById('dupUpload').hidden = !canUpload;
                 document.getElementById('dupName').textContent = label + ': ' + name;
                 const finish = choice => { dlg.close(); resolve(choice); };
                 document.getElementById('dupUse').onclick = () => finish('use');
@@ -249,6 +259,33 @@
                 dlg.showModal();
             });
         }
+        // No audio file was chosen. Looks in Drive for a recording named for this episode (for example a
+        // large file uploaded by hand). If there is one the person can use it; if not, the audio box asks for a file.
+        async function askAboutDriveRecording() {
+            try {
+                const res = await fetch('/api/files/check-duplicates', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        speaker: document.getElementById('speaker').value,
+                        title: document.getElementById('title').value,
+                        pubDate: document.getElementById('pubDate').value,
+                        audioName: '',
+                        lookForDriveAudio: true
+                    })
+                });
+                const found = await res.json();
+                if (found.audio) {
+                    const choice = await askDialog('Recording already in Drive', found.audio.name, false);
+                    if (choice === 'use') return {useExistingAudio: found.audio.id};
+                    return null;
+                }
+            } catch (e) { /* could not check: fall through to the normal message */ }
+            fieldError('audio', 'Please choose an MP3 or M4A audio file. (Over 1GB? Upload it to the Drive folder yourself, named like "2026-12-27 Speaker - Title.mp3", then leave this empty.)');
+            document.getElementById('audio').focus();
+            return null;
+        }
+
         async function askAboutDuplicates() {
             const extra = {};
             try {

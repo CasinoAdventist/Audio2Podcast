@@ -3,6 +3,7 @@
 jest.mock('../src/services/googleDriveService');
 jest.mock('../src/services/githubService');
 jest.mock('get-audio-duration');
+jest.mock('../src/services/driveDuration');
 jest.mock('../src/feed');
 jest.mock('formidable');
 jest.mock('../src/config', () => ({get: () => ({feedRepo: '/feed', feedBranch: 'main'})}));
@@ -12,6 +13,7 @@ const googleDriveService = require('../src/services/googleDriveService');
 const githubService = require('../src/services/githubService');
 const { getAudioDurationInSeconds } = require('get-audio-duration');
 const { Feed } = require('../src/feed');
+const driveDuration = require('../src/services/driveDuration');
 
 const { combinePath } = require('../src/controllers/fileController');
 
@@ -465,9 +467,9 @@ describe('input checks (server side)', () => {
 
     test('rejects an over-long title and speaker, and a bad character', async () => {
         const { processRequest } = require('../src/controllers/fileController');
-        await processRequest(mockRes, audio, 'x'.repeat(60), 'Title with <b>', 'ok', null, false, undefined);
+        await processRequest(mockRes, audio, 'x'.repeat(61), 'Title with <b>', 'ok', null, false, undefined);
         expect(mockRes.status).toHaveBeenCalledWith(400);
-        expect(errorsOf().speaker).toMatch(/fewer than 60/);
+        expect(errorsOf().speaker).toMatch(/60 characters or fewer/);
         expect(errorsOf().title).toMatch(/cannot contain/);
         expect(googleDriveService.uploadFile).not.toHaveBeenCalled();
     });
@@ -506,10 +508,10 @@ describe('input checks (server side)', () => {
         expect(mockFeedInstance.addEpisode.mock.calls[0][0].enclosure.type).toBe('audio/x-m4a');
     });
 
-    test('accepts any kind of resources file up to 100 MB, rejects bigger', async () => {
+    test('accepts any kind of resources file up to 1 GB, rejects bigger', async () => {
         const { processRequest } = require('../src/controllers/fileController');
-        await processRequest(mockRes, audio, 'Ann', 'Hope', '', { size: 101 * 1048576, filepath: '/tmp/r.zip', originalFilename: 'r.zip' }, false, undefined);
-        expect(errorsOf().pdf).toMatch(/limit 100 MB/);
+        await processRequest(mockRes, audio, 'Ann', 'Hope', '', { size: 1025 * 1048576, filepath: '/tmp/r.zip', originalFilename: 'r.zip' }, false, undefined);
+        expect(errorsOf().pdf).toMatch(/limit 1 GB/);
     });
 
     test('edit: rejects a bad description and a future date, without touching the feed', async () => {
@@ -589,5 +591,81 @@ describe('duplicate files in Drive', () => {
         const audioFile = {size: 5000, filepath: '/tmp/a.mp3', originalFilename: 'a.mp3'};
         await processRequest(mockRes, audioFile, 'Ann', 'Hope', 'd', null, false, '2026-12-26T11:00', {});
         expect(googleDriveService.uploadFile).toHaveBeenCalled();
+    });
+
+    describe('a recording already in Drive, with no file chosen', () => {
+        const big = {id: 'big-1', name: '2026-12-26 Ann - Hope.m4a', size: 3 * 1024 * 1048576};
+        beforeEach(() => {
+            googleDriveService.authenticate.mockResolvedValue({getAccessToken: async () => ({token: 'tok'})});
+            googleDriveService.findAudioByBaseName.mockResolvedValue([big]);
+            googleDriveService.findFilesByName.mockResolvedValue([big]);
+            driveDuration.getDriveAudioDuration.mockResolvedValue(3600.4);
+        });
+
+        test('is used: size and length come from Drive, nothing is uploaded', async () => {
+            const {processRequest} = require('../src/controllers/fileController');
+            const episodes = [];
+            Feed.fromFile.mockReturnValue({addEpisode: jest.fn(async e => episodes.push(e))});
+            await processRequest(mockRes, null, 'Ann', 'Hope', 'd', null, false, '2026-12-26T11:00', {audioId: 'big-1'});
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(googleDriveService.uploadFile).not.toHaveBeenCalled();
+            expect(getAudioDurationInSeconds).not.toHaveBeenCalled();
+            expect(driveDuration.getDriveAudioDuration).toHaveBeenCalledWith('tok', 'big-1');
+            expect(googleDriveService.shareFile).toHaveBeenCalledWith(expect.anything(), 'big-1');
+            expect(episodes[0].enclosure.length).toBe(big.size);
+            expect(episodes[0].enclosure.type).toBe('audio/x-m4a');
+        });
+
+        test('is refused if the id is not a recording with this episode name', async () => {
+            const {processRequest} = require('../src/controllers/fileController');
+            await processRequest(mockRes, null, 'Ann', 'Hope', 'd', null, false, '2026-12-26T11:00', {audioId: 'someone-elses-file'});
+            expect(googleDriveService.shareFile).not.toHaveBeenCalled();
+            expect(githubService.pushChanges).not.toHaveBeenCalled();
+        });
+
+        test('stops with a clear message if the length cannot be read', async () => {
+            const {processRequest} = require('../src/controllers/fileController');
+            driveDuration.getDriveAudioDuration.mockRejectedValue(new Error('boom'));
+            await processRequest(mockRes, null, 'Ann', 'Hope', 'd', null, false, '2026-12-26T11:00', {audioId: 'big-1'});
+            expect(githubService.pushChanges).not.toHaveBeenCalled();
+            expect(mockRes.status).toHaveBeenCalledWith(500);
+        });
+
+        test('with no file and no existing recording, the upload is still refused', async () => {
+            const {processRequest} = require('../src/controllers/fileController');
+            await processRequest(mockRes, null, 'Ann', 'Hope', 'd', null, false, '2026-12-26T11:00', {});
+            expect(mockRes.status).toHaveBeenCalledWith(400);
+        });
+
+        test('checkDuplicates finds it when no audio file name is given', async () => {
+            const {checkDuplicates} = require('../src/controllers/fileController');
+            await checkDuplicates({body: {speaker: 'Ann', title: 'Hope', pubDate: '2026-12-26T11:00', audioName: '', lookForDriveAudio: true}}, mockRes);
+            expect(googleDriveService.findAudioByBaseName).toHaveBeenCalledWith(expect.anything(), '2026-12-26 Ann - Hope');
+            expect(mockRes.json).toHaveBeenCalledWith({audio: big, resource: null});
+        });
+    });
+});
+
+describe('driveNames', () => {
+    let mockRes;
+    beforeEach(() => {
+        mockRes = {status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis()};
+        googleDriveService.authenticate.mockResolvedValue({});
+    });
+    afterEach(() => jest.clearAllMocks());
+
+    test('answers with the names Drive has, ignoring bad ids', async () => {
+        const {driveNames} = require('../src/controllers/fileController');
+        googleDriveService.getFileNames.mockResolvedValue({'abcdefghij1': '2026-12-26 Ann - Hope.mp3'});
+        await driveNames({body: {ids: ['abcdefghij1', 'bad id!', 42]}}, mockRes);
+        expect(googleDriveService.getFileNames).toHaveBeenCalledWith({}, ['abcdefghij1']);
+        expect(mockRes.json).toHaveBeenCalledWith({names: {'abcdefghij1': '2026-12-26 Ann - Hope.mp3'}});
+    });
+
+    test('answers with no names, not an error, when Drive cannot be reached', async () => {
+        const {driveNames} = require('../src/controllers/fileController');
+        googleDriveService.authenticate.mockRejectedValue(new Error('No token'));
+        await driveNames({body: {ids: ['abcdefghij1']}}, mockRes);
+        expect(mockRes.json).toHaveBeenCalledWith({names: {}});
     });
 });

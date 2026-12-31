@@ -20,6 +20,9 @@ router.put('/entries/:guid', fileController.updateEntry);
 router.post('/check-duplicates', fileController.checkDuplicates);
 router.post('/check-links', fileController.checkLinks);
 
+// Route for the names Google Drive shows for an episode's files
+router.post('/drive-names', fileController.driveNames);
+
 // Route for removing a feed entry by GUID (the audio file on Google Drive is kept)
 router.delete('/entries/:guid', fileController.deleteEntry);
 

@@ -10,7 +10,7 @@
         if (input) input.classList.toggle('invalid', !!message);
     }
 
-    // Shows "23 / 59" under a box and turns it red when over the limit.
+    // Shows "23 / 60" under a box and turns it red when over the limit.
     function liveCounter(id, max, valueOf) {
         const input = document.getElementById(id);
         const el = document.getElementById('count-' + id);

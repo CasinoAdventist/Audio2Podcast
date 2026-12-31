@@ -177,18 +177,49 @@ async function findFilesByName(auth, name) {
     try {
         const res = await drive.files.list({
             q: `name = '${safe}' and '${driveFolderId()}' in parents and trashed = false`,
-            fields: 'files(id, name)',
+            fields: 'files(id, name, size)',
             pageSize: 10
         });
-        return (res.data.files || []).map(f => ({id: f.id, name: f.name}));
+        return (res.data.files || []).map(f => ({id: f.id, name: f.name, size: Number(f.size) || 0}));
     } catch (error) {
         throw new Error('Error looking in Google Drive: ' + error.message);
     }
 }
 
+/**
+ * Finds a recording already in the podcast Drive folder whose name is this base name plus a
+ * supported audio extension (.mp3, .m4a or .mp4), for example one that was uploaded by hand.
+ * @returns {Promise<Array<{id: string, name: string, size: number}>>}
+ */
+async function findAudioByBaseName(auth, base) {
+    const found = [];
+    for (const ext of ['.mp3', '.m4a', '.mp4']) {
+        found.push(...await findFilesByName(auth, base + ext));
+    }
+    return found;
+}
+
+/**
+ * Looks up the names the given files have in Google Drive. A file that cannot be read is left out.
+ * @returns {Promise<Object<string, string>>} file id -> file name
+ */
+async function getFileNames(auth, ids) {
+    const drive = google.drive({version: 'v3', auth});
+    const names = {};
+    await Promise.all(ids.map(async id => {
+        try {
+            const res = await drive.files.get({fileId: id, fields: 'name', supportsAllDrives: true});
+            if (res.data && res.data.name) names[id] = res.data.name;
+        } catch (error) { /* not readable: leave it out */ }
+    }));
+    return names;
+}
+
 module.exports = {
     authenticate,
+    getFileNames,
     findFilesByName,
+    findAudioByBaseName,
     generateAuthUrl,
     authenticateCallback,
     uploadFile,

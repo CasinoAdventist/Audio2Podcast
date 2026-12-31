@@ -333,7 +333,7 @@ Check the Drive folder ID on the Settings page. The folder must belong to (or be
 4. If a GitHub token was exposed, delete it at GitHub **Settings > Developer settings** and create a new one (Step 4).
 
 **An error says "Error 1009" or "the files are too big"**
-The audio limit is 500 MB, and resources are limited to 100 MB. Use a smaller or more compressed MP3.
+The audio and resources limits are 1 GB each. Files over 1 GB should be uploaded to the Drive folder by hand, named like `2026-12-27 Speaker - Title.mp3` (the date, speaker and title as on the form). Then fill in the form, leave the audio file empty and click Upload: the app finds the file in Drive and asks "Use existing?". Otherwise use a smaller or more compressed MP3.
 
 **Apple Podcasts rejects the feed address**
 Use the `github.io` address from Step 3, not the `raw.githubusercontent.com` one. Open the address in a browser first: it should show your feed text. If it shows "404", GitHub Pages is not on yet (Step 3, item 7). Make sure the logo is square, 1400 to 3000 pixels, and is reachable. Delete any test episodes. Episodes must not be dated in the future.

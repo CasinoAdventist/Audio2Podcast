@@ -1,6 +1,7 @@
 // FILE: /node-audio-upload-app/node-audio-upload-app/src/controllers/fileController.js
 
-const {uploadFile, shareFile, uploadPdf, sharePdf, authenticate, findFilesByName} = require('../services/googleDriveService');
+const {uploadFile, shareFile, uploadPdf, sharePdf, authenticate, findFilesByName, findAudioByBaseName, getFileNames} = require('../services/googleDriveService');
+const {getDriveAudioDuration} = require('../services/driveDuration');
 const {fetchLatestChanges, commitChanges, pushChanges} = require('../services/githubService');
 const config = require('../config');
 const formidable = require('formidable');
@@ -51,7 +52,7 @@ exports.uploadAudio = async (req, res) => {
             if (err != null) {
                 console.error(err);
                 if (err.code === 1009 || err.code === 1016) {
-                    return res.status(413).send('The files are too big. The limits are ' + Validation.LIMITS.audioMB + ' MB for the audio and ' + Validation.LIMITS.resourceMB + ' MB for the resources file.');
+                    return res.status(413).send('The files are too big. The limits are ' + Validation.sizeLabel(Validation.LIMITS.audioMB) + ' for the audio and ' + Validation.sizeLabel(Validation.LIMITS.resourceMB) + ' for the resources file.');
                 }
                 return res.status(500).send('An error occurred while uploading the file. ' + err);
             }
@@ -73,7 +74,10 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
     if (!String(speaker ?? '').trim() || !String(sermonTitle ?? '').trim()) {
         return res.status(400).send('Speaker and title are required.');
     }
-    if (!audioFile) {
+    // The recording can instead be one already in Drive (for example a large file uploaded by hand),
+    // chosen with "Use existing". Then no file is sent with the form.
+    const driveAudioId = !audioFile && existing && existing.audioId ? existing.audioId : null;
+    if (!audioFile && !driveAudioId) {
         return res.status(400).send('No file uploaded.');
     }
 
@@ -91,7 +95,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
         if (!dateCheck.ok) errors.pubDate = dateCheck.error;
         else pubDate = dateCheck.value;
     }
-    const audioError = Validation.validateAudioFile(audioFile.originalFilename, audioFile.size, audioFile.mimetype);
+    const audioError = audioFile ? Validation.validateAudioFile(audioFile.originalFilename, audioFile.size, audioFile.mimetype) : null;
     if (audioError) errors.audio = audioError;
     if (pdfFile) {
         const pdfError = Validation.validateResourceFile(pdfFile.originalFilename, pdfFile.size);
@@ -108,19 +112,45 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
     const mb = bytes => (bytes / 1048576).toFixed(1);
     try {
         const datePart = toLocalInput(pubDate).slice(0, 10);
-        const mime = audioMime(audioFile);
-        const newFileName = `${datePart} ${speaker} - ${sermonTitle}${audioExtension(audioFile)}`;
+        const baseName = `${datePart} ${speaker} - ${sermonTitle}`;
+        let mime = audioFile ? audioMime(audioFile) : null;
+        let newFileName = audioFile ? `${baseName}${audioExtension(audioFile)}` : null;
 
         report.progress(1);
-        report.log('Recording received by the app. Checking the Google sign-in...');
+        report.log(audioFile ? 'Recording received by the app. Checking the Google sign-in...' : 'Checking the Google sign-in...');
         const auth = await authenticate();
 
-        report.log('Getting the latest podcast list from GitHub, and reading the recording length...');
-        const size = audioFile.size;
-        const [, duration] = await Promise.all([
-            fetchLatestChanges(config.get().feedRepo, config.get().feedBranch),
-            getAudioDurationInSeconds(audioFile.filepath)
-        ]);
+        let size;
+        let duration;
+        if (audioFile) {
+            report.log('Getting the latest podcast list from GitHub, and reading the recording length...');
+            size = audioFile.size;
+            [, duration] = await Promise.all([
+                fetchLatestChanges(config.get().feedRepo, config.get().feedBranch),
+                getAudioDurationInSeconds(audioFile.filepath)
+            ]);
+        } else {
+            // The recording is already in Drive: find it, then read its size and length from there.
+            report.log('Getting the latest podcast list from GitHub, and reading the recording in Google Drive...');
+            const [, candidates] = await Promise.all([
+                fetchLatestChanges(config.get().feedRepo, config.get().feedBranch),
+                findAudioByBaseName(auth, baseName)
+            ]);
+            const driveFile = (candidates || []).find(f => f.id === driveAudioId);
+            if (!driveFile) {
+                throw new Error('The existing file could not be found in Google Drive any more. Please try the upload again.');
+            }
+            newFileName = driveFile.name;
+            mime = Validation.AUDIO_TYPES[nodePath.extname(driveFile.name).toLowerCase()] || 'audio/mpeg';
+            size = driveFile.size;
+            try {
+                const token = (await auth.getAccessToken()).token;
+                duration = await getDriveAudioDuration(token, driveAudioId);
+            } catch (error) {
+                console.error('Could not read the length of the file in Drive:', error.message);
+                throw new Error('The length of the recording in Google Drive could not be read. Check the file plays normally, or choose the file on this computer instead.');
+            }
+        }
         report.progress(5);
 
         // The person may have chosen "Use existing" for a file that is already in Drive. Check that
@@ -372,12 +402,19 @@ exports.checkDuplicates = async (req, res) => {
             if (!d.ok) return res.json(none);
             when = d.value;
         }
-        if (!speaker.ok || !title.ok || !b.audioName) return res.json(none);
+        if (!speaker.ok || !title.ok) return res.json(none);
+        // No audio file chosen: look for a recording already in Drive (any supported audio type).
+        const noAudioChosen = !b.audioName;
+        if (noAudioChosen && !b.lookForDriveAudio) return res.json(none);
         const datePart = toLocalInput(when).slice(0, 10);
         const base = `${datePart} ${speaker.value} - ${title.value}`;
         const auth = await authenticate();
-        const audioName = base + audioExtension({originalFilename: String(b.audioName)});
-        const [audio] = await findFilesByName(auth, audioName);
+        let audio;
+        if (noAudioChosen) {
+            [audio] = await findAudioByBaseName(auth, base);
+        } else {
+            [audio] = await findFilesByName(auth, base + audioExtension({originalFilename: String(b.audioName)}));
+        }
         let resource = null;
         if (b.resourceName) {
             [resource] = await findFilesByName(auth, base + resourceExtension({originalFilename: String(b.resourceName)}));
@@ -386,6 +423,22 @@ exports.checkDuplicates = async (req, res) => {
     } catch (error) {
         console.error(error);
         res.json(none);
+    }
+};
+
+// The names that Google Drive shows for files. Body: {ids: [...]}. Answers {names: {id: name}}.
+// Only the names that could be read are included, so a failure just means fewer (or no) names.
+exports.driveNames = async (req, res) => {
+    try {
+        const ids = (Array.isArray(req.body?.ids) ? req.body.ids : [])
+            .filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]{10,}$/.test(id))
+            .slice(0, 10);
+        if (!ids.length) return res.json({names: {}});
+        const auth = await authenticate();
+        res.json({names: await getFileNames(auth, ids)});
+    } catch (error) {
+        console.error(error.message);
+        res.json({names: {}});
     }
 };
 

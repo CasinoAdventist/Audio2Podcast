@@ -106,7 +106,7 @@
         <label for="editPdf">Presentation Resources (optional):</label>
         <input type="file" id="editPdf" name="pdf">
         <div class="field-error" id="err-editPdf" hidden></div>
-        <p class="pdf-hint">If a file is selected (any kind, up to 100 MB), links to it on Google Drive will be appended to the description.</p>
+        <p class="pdf-hint">If a file is selected (any kind, up to 1 GB), links to it on Google Drive will be appended to the description.</p>
 
         <div id="statusMsg"></div>
 
@@ -287,6 +287,29 @@
                 addUrlRows(li, item);
                 return li;
             });
+            // Also show each file's name as it appears in Google Drive (left out if it cannot be read).
+            const driveIdOf = url => { const m = String(url).match(/\/d\/([\w-]{10,})/) || String(url).match(/[?&]id=([\w-]{10,})/); return m ? m[1] : null; };
+            const ids = items.map(it => driveIdOf(it.urls[0]));
+            fetch('/api/files/drive-names', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ids: ids.filter(Boolean)})
+            }).then(r => r.json()).then(data => {
+                if (run !== attachmentRun) return;
+                items.forEach((item, i) => {
+                    const fileName = ids[i] && data.names && data.names[ids[i]];
+                    if (!fileName) return;
+                    const row = document.createElement('div');
+                    row.className = 'att-url';
+                    const label = document.createElement('span');
+                    label.className = 'att-url-name';
+                    label.textContent = 'File name:';
+                    const text = document.createElement('span');
+                    text.textContent = fileName;
+                    row.append(label, text);
+                    rows[i].appendChild(row);
+                });
+            }).catch(() => { /* names are optional */ });
             try {
                 const res = await fetch('/api/files/check-links', {
                     method: 'POST',

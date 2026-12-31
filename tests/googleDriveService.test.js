@@ -237,3 +237,17 @@ describe('uploadPdf', () => {
         await expect(uploadPdf({}, '/tmp/file.pdf', 'file.pdf')).rejects.toThrow('Error uploading PDF');
     });
 });
+
+describe('getFileNames', () => {
+    afterEach(() => jest.clearAllMocks());
+
+    test('returns the names Drive gives, and leaves out files it cannot read', async () => {
+        const get = jest.fn(async ({ fileId }) => {
+            if (fileId === 'bad') throw new Error('404');
+            return { data: { name: `name of ${fileId}` } };
+        });
+        google.drive = jest.fn().mockReturnValue({ files: { get } });
+        const { getFileNames } = require('../src/services/googleDriveService');
+        expect(await getFileNames({}, ['good', 'bad'])).toEqual({ good: 'name of good' });
+    });
+});
