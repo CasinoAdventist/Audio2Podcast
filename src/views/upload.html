@@ -168,6 +168,7 @@
                 setPercent(100);
                 track.classList.add('finished');
                 form.reset();
+                ['audio', 'pdf'].forEach(kind => forgetStaged(kind));
                 setDriveMode(false);
                 fetch('/api/files/settings').then(r => r.json()).then(st => { document.getElementById('pubDate').value = st.defaultLocal; document.getElementById('pubDate').max = st.maxLocal; initToggle(st); }).catch(() => {});
                 ['speaker', 'title', 'description'].forEach(id => document.getElementById(id).dispatchEvent(new Event('input')));
@@ -249,7 +250,7 @@
             }
             setBusy(true);
             beginProgress(); // show the log straight away, before any checks
-            const stopped = () => { panel.hidden = true; setBusy(false); };
+            const stopped = () => { if (!hasStagingLog()) panel.hidden = true; setBusy(false); };
             if (driveMode) {
                 askAboutDriveRecording().then(extra => {
                     if (extra) startUpload(extra);
@@ -286,7 +287,10 @@
             driveInput.hidden = !on;
             document.getElementById('driveRow').hidden = !on;
             document.getElementById('audio').hidden = on;
-            if (on) document.getElementById('audio').value = '';
+            if (on) {
+                document.getElementById('audio').value = '';
+                if (staged.audio) { openStagingLog(); cancelStaged('audio', 'switched to a file already in Drive'); closeStagingLogIfEmpty(); }
+            }
             else driveInput.value = '';
             clearTimeout(driveTimer);
             driveCheckRun++;
@@ -436,19 +440,150 @@
         }
 
         // Opens the log panel at once, so it is clear the upload has started.
+        // If files were already being loaded, their log lines stay and the upload carries on in the same log.
         function beginProgress() {
             panel.hidden = false;
             track.classList.remove('failed', 'finished');
             errorEl.hidden = true;
-            logEl.textContent = '';
-            setPercent(0);
-            addLog('Starting upload...');
+            if (hasStagingLog()) {
+                addLog('Upload pressed.');
+            } else {
+                logEl.textContent = '';
+                setPercent(0);
+                addLog('Starting upload...');
+            }
         }
 
-        function startUpload(extra) {
+        // ---- Files are sent to the app as soon as they are chosen ----
+        // staged[kind] = {file, xhr, id, state: 'loading' | 'ready' | 'failed', promise}
+        const staged = {audio: null, pdf: null};
+        const KIND_NAME = {audio: 'recording', pdf: 'resources file'};
+        let stagingLogActive = false; // the log shows loading steps that a later Upload continues
+        const hasStagingLog = () => stagingLogActive && !panel.hidden && !track.classList.contains('finished') && !track.classList.contains('failed');
+
+        function openStagingLog() {
+            if (!stagingLogActive || panel.hidden || track.classList.contains('finished') || track.classList.contains('failed')) {
+                panel.hidden = false;
+                track.classList.remove('failed', 'finished');
+                errorEl.hidden = true;
+                logEl.textContent = '';
+                setPercent(0);
+                stagingLogActive = true;
+            }
+        }
+        // The log stays on screen after a file is removed, so the cancellation can be read.
+        function closeStagingLogIfEmpty() {}
+        const uploadButton = button;
+
+        function discardOnServer(id) {
+            if (id) fetch('/api/files/stage/' + id, {method: 'DELETE', keepalive: true}).catch(() => {});
+        }
+        // Stops loading a file (or throws away the loaded copy) and says so in the log.
+        function cancelStaged(kind, why) {
+            const s = staged[kind];
+            if (!s) return;
+            staged[kind] = null;
+            s.cancelled = true;
+            if (s.xhr && s.state === 'loading') s.xhr.abort();
+            discardOnServer(s.id);
+            addLog(`Cancelled: ${why} (the ${KIND_NAME[kind]} "${s.file.name}" was dropped).`);
+        }
+        // After a finished upload the app has already deleted its copies.
+        function forgetStaged(kind) {
+            staged[kind] = null;
+            stagingLogActive = false;
+        }
+
+        function stageFile(kind) {
+            const file = fileOf(kind);
+            const previous = staged[kind];
+            if (previous && previous.file === file) return;
+            if (!file) {
+                if (previous) { openStagingLog(); cancelStaged(kind, 'file removed'); closeStagingLogIfEmpty(); }
+                return;
+            }
+            if (!checkField(kind)) {
+                // A file that is not allowed is not loaded. Drop any earlier one.
+                if (previous) { openStagingLog(); cancelStaged(kind, 'a different file was chosen'); }
+                return;
+            }
+            openStagingLog();
+            if (previous) cancelStaged(kind, 'a different file was chosen');
+            const sizeMB = (file.size / 1048576).toFixed(1);
+            addLog(`Loading the ${KIND_NAME[kind]} "${file.name}" (${sizeMB} MB) into the app...`);
+            const s = {file, xhr: new XMLHttpRequest(), id: null, state: 'loading', cancelled: false};
+            staged[kind] = s;
+            let lastLogged = 0;
+            s.promise = new Promise(resolve => {
+                const xhr = s.xhr;
+                xhr.open('POST', '/api/files/stage');
+                xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+                xhr.setRequestHeader('X-File-Kind', kind);
+                xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+                xhr.setRequestHeader('X-File-Type', file.type || '');
+                xhr.upload.onprogress = e => {
+                    if (!e.lengthComputable || s.cancelled) return;
+                    if (kind === 'audio' && !staged.pdf) setPercent(BROWSER_SHARE * e.loaded / e.total);
+                    const pct = Math.floor(100 * e.loaded / e.total / 25) * 25;
+                    if (pct > lastLogged && pct < 100) { lastLogged = pct; addLog(`  ...${pct}% of the ${KIND_NAME[kind]} loaded`); }
+                };
+                xhr.onload = () => {
+                    if (s.cancelled) return resolve();
+                    let reply = {};
+                    try { reply = JSON.parse(xhr.responseText); } catch (e) { /* no details */ }
+                    if (xhr.status === 200 && reply.id) {
+                        s.id = reply.id;
+                        s.state = 'ready';
+                        if (kind === 'audio' && !staged.pdf) setPercent(BROWSER_SHARE);
+                        addLog(`The ${KIND_NAME[kind]} is loaded and ready. Press Upload when the details are filled in.`);
+                    } else {
+                        s.state = 'failed';
+                        if (reply.error) fieldError(kind, reply.error);
+                        addLog(`The ${KIND_NAME[kind]} could not be loaded early (${reply.error || 'the app refused it'}). It will be sent when Upload is pressed.`);
+                    }
+                    resolve();
+                };
+                xhr.onerror = () => {
+                    if (s.cancelled) return resolve();
+                    s.state = 'failed';
+                    addLog(`Could not reach the app to load the ${KIND_NAME[kind]}. It will be sent when Upload is pressed.`);
+                    resolve();
+                };
+                xhr.onabort = () => resolve();
+                xhr.send(file);
+            });
+        }
+        ['audio', 'pdf'].forEach(kind => document.getElementById(kind).addEventListener('change', () => stageFile(kind)));
+
+        // Closing or leaving the page: the app deletes its partial and loaded copies.
+        window.addEventListener('pagehide', () => {
+            const ids = ['audio', 'pdf'].map(k => staged[k] && staged[k].id).filter(Boolean);
+            ['audio', 'pdf'].forEach(k => { if (staged[k] && staged[k].state === 'loading') staged[k].xhr.abort(); });
+            if (ids.length && navigator.sendBeacon) navigator.sendBeacon('/api/files/stage-discard', new Blob([JSON.stringify({ids})], {type: 'application/json'}));
+        });
+
+        // Waits for files that are still loading, then returns the form fields that point at the loaded copies.
+        async function stagedFields() {
+            const extra = {};
+            for (const kind of ['audio', 'pdf']) {
+                const s = staged[kind];
+                if (s && s.state === 'loading') {
+                    addLog(`Waiting for the ${KIND_NAME[kind]} to finish loading...`);
+                    await s.promise;
+                }
+                if (s && s.state === 'ready' && s.id && staged[kind] === s) extra[kind === 'audio' ? 'stagedAudio' : 'stagedPdf'] = s.id;
+            }
+            return extra;
+        }
+
+        async function startUpload(extra) {
+            // Use the file loaded when it was chosen. If that did not work, the file goes with the form as before.
+            const loaded = await stagedFields();
+            extra = Object.assign({}, extra, loaded);
             const audioFile = document.getElementById('audio').files[0];
             const sizeMB = audioFile ? (audioFile.size / 1048576).toFixed(1) : null;
-            addLog(audioFile ? `Sending the recording to the app (${sizeMB} MB)...` : 'Sending the details to the app...');
+            if (loaded.stagedAudio) addLog('The recording is already loaded. Sending the details to the app...');
+            else addLog(audioFile ? `Sending the recording to the app (${sizeMB} MB)...` : 'Sending the details to the app...');
             let lastSentLogged = 0;
 
             const xhr = new XMLHttpRequest();
@@ -494,12 +629,15 @@
                         panel.hidden = true;
                         setBusy(false);
                     } else {
+                        if (/no longer available/.test(xhr.responseText)) ['audio', 'pdf'].forEach(k => { staged[k] = null; });
                         showError(xhr.responseText || 'The app refused the upload.');
                     }
                 }
             };
             xhr.onerror = () => showError('Could not reach the app. Check it is still running in the Terminal window, then try again.');
             const data = new FormData(form);
+            if (extra.stagedAudio) data.delete('audio');
+            if (extra.stagedPdf) data.delete('pdf');
             Object.entries(extra).forEach(([k, v]) => data.append(k, v));
             xhr.send(data);
         }

@@ -3,6 +3,7 @@ const fileRoutes = require('./routes/fileRoutes');
 const authRoutes = require('./routes/authRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
 const path = require('path');
+require('./services/staging').init();
 const app = express();
 const PORT = process.env.PORT || 3000;
 // Only this computer can reach the app (it has no password), which also avoids firewall pop-ups.

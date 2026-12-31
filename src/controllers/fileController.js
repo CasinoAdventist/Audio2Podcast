@@ -12,6 +12,7 @@ const fs = require('fs').promises;
 const {createReporter, friendlyError} = require('../progress');
 const {checkLink} = require('../services/linkChecker');
 const nodePath = require('path');
+const staging = require('../services/staging');
 const Validation = require('../../public/validation');
 const {configuredOffsetMinutes, offsetLabel, toRfc822, toLocalInput, lastSaturdayAt11, previousSaturdayAt11, todayName, todayAt11, endOfToday} = require('../dateUtil');
 
@@ -44,6 +45,37 @@ exports.settings = (req, res) => {
     });
 };
 
+// Receives a file as soon as it is chosen on the page (the raw file is the request body).
+// Headers: X-File-Kind (audio or pdf), X-File-Name (URL-encoded), X-File-Type.
+exports.stageFile = (req, res) => {
+    const kind = req.headers['x-file-kind'] === 'pdf' ? 'pdf' : 'audio';
+    let name = '';
+    try { name = decodeURIComponent(String(req.headers['x-file-name'] || '')); } catch (e) { name = ''; }
+    const mimetype = String(req.headers['x-file-type'] || '');
+    const limitMB = kind === 'audio' ? Validation.LIMITS.audioMB : Validation.LIMITS.resourceMB;
+    const problem = kind === 'audio' ? Validation.validateAudioFile(name, 0, mimetype) : null;
+    if (problem || !name) {
+        req.resume();
+        return res.status(400).json({error: problem || 'No file name was given.'});
+    }
+    staging.receive(req, {kind, originalFilename: name, mimetype, maxBytes: limitMB * MB}, (error, info) => {
+        if (error) {
+            if (res.headersSent) return;
+            if (error.code === 'TOO_BIG') return res.status(413).json({error: kind === 'audio' ? Validation.validateAudioFile(name, limitMB * MB + 1) : Validation.validateResourceFile(name, limitMB * MB + 1)});
+            return res.status(500).json({error: 'The file could not be loaded by the app.'});
+        }
+        res.json(info);
+    });
+};
+
+// Throws away loaded files that will not be used: one id in the address, or {ids: [...]} in the body
+// (the page sends the second form as it closes).
+exports.discardStaged = (req, res) => {
+    const ids = req.params.id ? [req.params.id] : (Array.isArray(req.body?.ids) ? req.body.ids : []);
+    ids.filter(staging.isId).forEach(id => staging.discard(id));
+    res.json({ok: true});
+};
+
 exports.uploadAudio = async (req, res) => {
     try {
         const maxBytes = (Validation.LIMITS.audioMB + Validation.LIMITS.resourceMB) * MB;
@@ -57,11 +89,29 @@ exports.uploadAudio = async (req, res) => {
                 return res.status(500).send('An error occurred while uploading the file. ' + err);
             }
 
-            const pdfFile = (files.pdf?.[0]?.size > 0) ? files.pdf[0] : null;
-            const audioFile = (files.audio?.[0]?.size > 0) ? files.audio[0] : null;
+            let pdfFile = (files.pdf?.[0]?.size > 0) ? files.pdf[0] : null;
+            let audioFile = (files.audio?.[0]?.size > 0) ? files.audio[0] : null;
+            // Files the browser already sent when they were chosen are picked up from the staging folder.
+            const stagedAudioId = fields.stagedAudio?.[0], stagedPdfId = fields.stagedPdf?.[0];
+            if (stagedAudioId) {
+                audioFile = staging.take(stagedAudioId, 'audio');
+                if (!audioFile) return res.status(400).send('The recording that was loaded is no longer available. Please choose the file again.');
+            }
+            if (stagedPdfId) {
+                pdfFile = staging.take(stagedPdfId, 'pdf');
+                if (!pdfFile) {
+                    if (audioFile?.stagedId) staging.release(audioFile.stagedId);
+                    return res.status(400).send('The resources file that was loaded is no longer available. Please choose the file again.');
+                }
+            }
             const stream = (req.headers?.accept || '').includes('application/x-ndjson');
             const existing = {audioId: fields.useExistingAudio?.[0] || null, resourceId: fields.useExistingResource?.[0] || null};
             await processRequest(res, audioFile, fields.speaker?.[0], fields.title?.[0], fields.description?.[0], pdfFile, stream, fields.pubDate?.[0], existing);
+            // A loaded file is deleted once its episode is published. After a problem it is kept, so trying again is quick.
+            [audioFile, pdfFile].forEach(f => {
+                if (!f?.stagedId) return;
+                if (res.publishedOk) staging.discard(f.stagedId); else staging.release(f.stagedId);
+            });
         });
     } catch (error) {
         console.error(error);
@@ -230,6 +280,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
         console.log(`${new Date().toISOString()} File uploaded and RSS feed updated successfully.`);
         report.log('All done. Episode has been added, but may take a little while to show on podcast apps.');
         report.log('=== SUCCESS ===');
+        res.publishedOk = true;
         report.done('File uploaded and RSS feed updated successfully.');
     } catch (error) {
         console.error(`${new Date().toISOString()} Upload failed:`, error);
