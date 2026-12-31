@@ -5,10 +5,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
     const LIMITS = {
         description: 500,
-        speakerMax: 59, // "fewer than 60 characters"
-        titleMax: 59,
-        audioMB: 500,
-        resourceMB: 100
+        speakerMax: 60,
+        titleMax: 60,
+        audioMB: 1024, // 1 GB
+        resourceMB: 1024 // 1 GB
     };
 
     // The audio types Apple Podcasts accepts in a feed, and the content type written for each.
@@ -20,6 +20,9 @@
     const BAD_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uFFFE\uFFFF\u202A-\u202E\u2066-\u2069]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
     const NAME_FORBIDDEN = /[<>\/\\]/;
     const BASIC_FORBIDDEN = /[<>]/;
+
+    /** "1 GB" or "500 MB" for a limit given in MB. */
+    const sizeLabel = mb => (mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`);
 
     const length = s => Array.from(s).length; // counts emoji as one character
 
@@ -38,7 +41,7 @@
         if (BAD_CHARS.test(value)) return `${label} contains a character that is not allowed (an invisible or control character). Try typing it again instead of pasting.`;
         if (NAME_FORBIDDEN.test(value)) return `${label} cannot contain these characters: < > / \\`;
         const n = length(value);
-        if (n > max) return `${label} must be fewer than ${max + 1} characters (it is ${n}).`;
+        if (n > max) return `${label} must be ${max} characters or fewer (it is ${n}).`;
         return null;
     }
 
@@ -113,15 +116,15 @@
             return 'That audio type cannot be used. Please use an MP3 or M4A file (export the recording as MP3 or M4A first).';
         }
         if (type && !/^(audio\/|video\/mp4|application\/ogg|application\/octet-stream)/i.test(type)) return 'That does not look like an audio file.';
-        if (sizeBytes > LIMITS.audioMB * 1048576) return `The audio file is too big (limit ${LIMITS.audioMB} MB).`;
+        if (sizeBytes > LIMITS.audioMB * 1048576) return `The audio file is too big (limit ${sizeLabel(LIMITS.audioMB)}). Files over ${sizeLabel(LIMITS.audioMB)} should be uploaded manually.`;
         return null;
     }
 
     /** Resources can be any kind of file, as long as it is not too big. */
     function validateResourceFile(name, sizeBytes) {
-        if (sizeBytes > LIMITS.resourceMB * 1048576) return `The resources file is too big (limit ${LIMITS.resourceMB} MB).`;
+        if (sizeBytes > LIMITS.resourceMB * 1048576) return `The resources file is too big (limit ${sizeLabel(LIMITS.resourceMB)}).`;
         return null;
     }
 
-    return { LIMITS, cleanLine, cleanText, validateSpeaker, validateTitle, validateDescription, parseOffset, dateFromLocal, validateDate, validateAudioFile, validateResourceFile, extensionOf, AUDIO_TYPES, AUDIO_EXTENSIONS, length };
+    return { LIMITS, cleanLine, cleanText, validateSpeaker, validateTitle, validateDescription, parseOffset, dateFromLocal, validateDate, validateAudioFile, validateResourceFile, extensionOf, sizeLabel, AUDIO_TYPES, AUDIO_EXTENSIONS, length };
 });

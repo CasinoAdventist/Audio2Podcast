@@ -89,12 +89,12 @@
 
         <label for="audio">Audio File (MP3 or M4A):</label>
         <input type="file" id="audio" name="audio" accept=".mp3,.m4a,.mp4,audio/mpeg,audio/mp4,audio/x-m4a" required>
-        <div class="field-hint">WAV and FLAC cannot be used. Export the recording as MP3 or M4A first.</div>
+        <div class="field-hint">Files over 1GB should be uploaded manually</div>
         <div class="field-error" id="err-audio" hidden></div>
 
         <label for="pdf">Presentation Resources (optional):</label>
         <input type="file" id="pdf" name="pdf">
-        <div class="field-hint">Any kind of file, up to 100 MB.</div>
+        <div class="field-hint">Any kind of file, up to 1 GB.</div>
         <div class="field-error" id="err-pdf" hidden></div>
 
         <button type="submit" id="uploadButton">Upload</button>

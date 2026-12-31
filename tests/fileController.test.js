@@ -465,9 +465,9 @@ describe('input checks (server side)', () => {
 
     test('rejects an over-long title and speaker, and a bad character', async () => {
         const { processRequest } = require('../src/controllers/fileController');
-        await processRequest(mockRes, audio, 'x'.repeat(60), 'Title with <b>', 'ok', null, false, undefined);
+        await processRequest(mockRes, audio, 'x'.repeat(61), 'Title with <b>', 'ok', null, false, undefined);
         expect(mockRes.status).toHaveBeenCalledWith(400);
-        expect(errorsOf().speaker).toMatch(/fewer than 60/);
+        expect(errorsOf().speaker).toMatch(/60 characters or fewer/);
         expect(errorsOf().title).toMatch(/cannot contain/);
         expect(googleDriveService.uploadFile).not.toHaveBeenCalled();
     });
@@ -506,10 +506,10 @@ describe('input checks (server side)', () => {
         expect(mockFeedInstance.addEpisode.mock.calls[0][0].enclosure.type).toBe('audio/x-m4a');
     });
 
-    test('accepts any kind of resources file up to 100 MB, rejects bigger', async () => {
+    test('accepts any kind of resources file up to 1 GB, rejects bigger', async () => {
         const { processRequest } = require('../src/controllers/fileController');
-        await processRequest(mockRes, audio, 'Ann', 'Hope', '', { size: 101 * 1048576, filepath: '/tmp/r.zip', originalFilename: 'r.zip' }, false, undefined);
-        expect(errorsOf().pdf).toMatch(/limit 100 MB/);
+        await processRequest(mockRes, audio, 'Ann', 'Hope', '', { size: 1025 * 1048576, filepath: '/tmp/r.zip', originalFilename: 'r.zip' }, false, undefined);
+        expect(errorsOf().pdf).toMatch(/limit 1 GB/);
     });
 
     test('edit: rejects a bad description and a future date, without touching the feed', async () => {

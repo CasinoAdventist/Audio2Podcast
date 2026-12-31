@@ -51,7 +51,7 @@ exports.uploadAudio = async (req, res) => {
             if (err != null) {
                 console.error(err);
                 if (err.code === 1009 || err.code === 1016) {
-                    return res.status(413).send('The files are too big. The limits are ' + Validation.LIMITS.audioMB + ' MB for the audio and ' + Validation.LIMITS.resourceMB + ' MB for the resources file.');
+                    return res.status(413).send('The files are too big. The limits are ' + Validation.sizeLabel(Validation.LIMITS.audioMB) + ' for the audio and ' + Validation.sizeLabel(Validation.LIMITS.resourceMB) + ' for the resources file.');
                 }
                 return res.status(500).send('An error occurred while uploading the file. ' + err);
             }
