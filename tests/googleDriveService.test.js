@@ -11,6 +11,7 @@ jest.mock('../src/config', () => {
     return {state, get: () => state, update: jest.fn(fn => fn(state))};
 });
 const config = require('../src/config');
+beforeEach(() => require('../src/services/googleDriveService').resetClientCache());
 
 const { google } = require('googleapis');
 const fs = require('fs');
@@ -270,5 +271,22 @@ describe('getAudioInFolder', () => {
         withFile(data);
         const { getAudioInFolder } = require('../src/services/googleDriveService');
         expect(await getAudioInFolder({}, 'f')).toBeNull();
+    });
+});
+
+describe('authenticate keeps its client between calls', () => {
+    afterEach(() => jest.clearAllMocks());
+
+    test('reuses the same client while the sign-in is unchanged, and makes a new one when it changes', async () => {
+        setupOAuth2Mock();
+        config.state.google.token = { access_token: 'one' };
+        const { authenticate } = require('../src/services/googleDriveService');
+        const first = await authenticate();
+        expect(await authenticate()).toBe(first);
+        expect(google.auth.OAuth2).toHaveBeenCalledTimes(1);
+
+        config.state.google.token = { access_token: 'two' };
+        await authenticate();
+        expect(google.auth.OAuth2).toHaveBeenCalledTimes(2);
     });
 });
