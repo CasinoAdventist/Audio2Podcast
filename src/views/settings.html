@@ -35,7 +35,7 @@
         <fieldset>
             <legend>Google</legend>
             <p>Status: <span id="googleStatus">checking...</span>
-                <a href="/api/auth/google?force=1" id="googleSignIn">Sign in to Google</a></p>
+                <a href="/api/auth/google?force=1" id="googleSignIn" hidden>Sign in to Google</a></p>
             <p class="hint">Fill in the details below and click <b>Save</b> first, then sign in with the Casino Google account.</p>
             <label for="googleFile">Load from the file Google gave you (optional)</label>
             <input type="file" id="googleFile" accept=".json,application/json">
@@ -82,7 +82,7 @@
             $('ghUsername').value = s.github.username;
             $('ghToken').value = s.github.tokenMasked;
             setStatus($('googleStatus'), s.google.signedIn, 'Signed in', 'Not signed in');
-            $('googleSignIn').textContent = s.google.signedIn ? 'Sign in again' : 'Sign in to Google';
+            $('googleSignIn').hidden = s.google.signedIn;
             setStatus($('githubStatus'), s.github.hasToken, 'Token saved', 'No token saved');
             signOut = {google: false, github: false};
         }
