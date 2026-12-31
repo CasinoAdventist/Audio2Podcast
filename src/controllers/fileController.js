@@ -139,6 +139,9 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
             if (!driveFile) {
                 throw new Error('The existing file could not be found in the Google Drive folder any more. Please try the upload again.');
             }
+            if (!driveFile.size) {
+                throw new Error('The recording in Google Drive is empty (0 bytes), so it cannot be used.');
+            }
             newFileName = driveFile.name;
             mime = Validation.AUDIO_TYPES[nodePath.extname(driveFile.name).toLowerCase()] || 'audio/mpeg';
             size = driveFile.size;
@@ -393,6 +396,7 @@ exports.checkDuplicates = async (req, res) => {
     const none = {audio: null, resource: null};
     try {
         const b = req.body || {};
+        if (b.lookForDriveAudio) return await lookForTypedDriveAudio(b, res);
         const speaker = Validation.validateSpeaker(b.speaker);
         const title = Validation.validateTitle(b.title);
         let when = new Date();
@@ -401,21 +405,12 @@ exports.checkDuplicates = async (req, res) => {
             if (!d.ok) return res.json(none);
             when = d.value;
         }
-        if (!speaker.ok || !title.ok) return res.json(none);
-        // No audio file chosen: look for the recording, already in Drive, whose name was typed in.
-        const noAudioChosen = !b.audioName;
-        if (noAudioChosen && !b.lookForDriveAudio) return res.json(none);
+        if (!speaker.ok || !title.ok || !b.audioName) return res.json(none);
         const datePart = toLocalInput(when).slice(0, 10);
         const base = `${datePart} ${speaker.value} - ${title.value}`;
         const auth = await authenticate();
-        let audio;
-        if (noAudioChosen) {
-            const typed = String(b.driveFileName || '').trim();
-            if (!typed) return res.json(none);
-            [audio] = (await findFilesByName(auth, typed)).filter(f => /\.(mp3|m4a|mp4)$/i.test(f.name));
-            return res.json({audio: audio || null, resource: null});
-        }
-        [audio] = await findFilesByName(auth, base + audioExtension({originalFilename: String(b.audioName)}));
+        const audioName = base + audioExtension({originalFilename: String(b.audioName)});
+        const [audio] = await findFilesByName(auth, audioName);
         let resource = null;
         if (b.resourceName) {
             [resource] = await findFilesByName(auth, base + resourceExtension({originalFilename: String(b.resourceName)}));
@@ -426,6 +421,52 @@ exports.checkDuplicates = async (req, res) => {
         res.json(none);
     }
 };
+
+// "Already manually uploaded": the person typed the name of an audio file that is in the Drive folder.
+// Answers {audio, resource, problem}. problem is null, or one of: empty, extension, not-signed-in, scope,
+// drive, not-found, multiple, empty-file. This only looks; nothing is changed.
+async function lookForTypedDriveAudio(b, res) {
+    const answer = (problem, audio = null, resource = null) => res.json({audio, resource, problem});
+    const typed = String(b.driveFileName || '').trim();
+    if (!typed) return answer('empty');
+    if (!/\.(mp3|m4a|mp4)$/i.test(typed)) return answer('extension');
+
+    let auth;
+    try {
+        auth = await authenticate();
+    } catch (error) {
+        return answer('not-signed-in');
+    }
+    if (!config.googleTokenOk(config.get().google.token)) return answer('scope');
+
+    let files;
+    try {
+        files = await findFilesByName(auth, typed);
+    } catch (error) {
+        console.error(error.message);
+        return answer(/invalid_grant|unauthor|401|403|insufficient|permission/i.test(error.message) ? 'not-signed-in' : 'drive');
+    }
+    if (files.length === 0) return answer('not-found');
+    if (files.length > 1) return answer('multiple');
+    if (!files[0].size) return answer('empty-file');
+
+    // A resources file chosen on the form can also already be in Drive.
+    let resource = null;
+    try {
+        const speaker = Validation.validateSpeaker(b.speaker);
+        const title = Validation.validateTitle(b.title);
+        let when = new Date();
+        if (b.pubDate) {
+            const d = Validation.validateDate(b.pubDate, configuredOffsetMinutes());
+            if (d.ok) when = d.value;
+        }
+        if (b.resourceName && speaker.ok && title.ok) {
+            const base = `${toLocalInput(when).slice(0, 10)} ${speaker.value} - ${title.value}`;
+            [resource] = await findFilesByName(auth, base + resourceExtension({originalFilename: String(b.resourceName)}));
+        }
+    } catch (error) { /* carry on: the resources file is simply uploaded */ }
+    return answer(null, files[0], resource || null);
+}
 
 // The names that Google Drive shows for files. Body: {ids: [...]}. Answers {names: {id: name}}.
 // Only the names that could be read are included, so a failure just means fewer (or no) names.
