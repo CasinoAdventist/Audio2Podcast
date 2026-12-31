@@ -22,11 +22,24 @@ function newClient() {
     return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
 }
 
+// The Google sign-in client is kept between uploads, so the short-lived access token it has already
+// refreshed is reused instead of asking Google for a new one every time. A new client is made when the
+// Google details or the saved sign-in change.
+let cachedClient = null;
+function resetClientCache() {
+    cachedClient = null;
+}
+
 async function authenticate() {
-    const oAuth2Client = newClient();
-    const token = config.get().google.token;
+    const settings = config.get().google;
+    const token = settings.token;
     if (!token) throw new Error('No token found. Please authenticate first.');
+    const key = JSON.stringify([settings.clientId, settings.clientSecret, settings.redirectUri, token]);
+    if (cachedClient && cachedClient.key === key) return cachedClient.client;
+
+    const oAuth2Client = newClient();
     oAuth2Client.setCredentials(token);
+    cachedClient = {key, client: oAuth2Client};
     return oAuth2Client;
 }
 
@@ -222,6 +235,7 @@ async function getFileNames(auth, ids) {
 
 module.exports = {
     authenticate,
+    resetClientCache,
     getFileNames,
     findFilesByName,
     getAudioInFolder,

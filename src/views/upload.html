@@ -248,16 +248,18 @@
                 return;
             }
             setBusy(true);
+            beginProgress(); // show the log straight away, before any checks
+            const stopped = () => { panel.hidden = true; setBusy(false); };
             if (driveMode) {
                 askAboutDriveRecording().then(extra => {
                     if (extra) startUpload(extra);
-                    else setBusy(false);
+                    else stopped();
                 });
                 return;
             }
             askAboutDuplicates().then(extra => {
                 if (extra) startUpload(extra);
-                else setBusy(false); // cancelled
+                else stopped(); // cancelled
             });
         });
 
@@ -367,6 +369,7 @@
         // On Upload with a Drive file name: makes sure the name was found, then goes ahead with that file.
         // A resources file that is already in Drive is still offered as Use existing / Upload / Cancel.
         async function askAboutDriveRecording() {
+            addLog('Checking the file in Google Drive...');
             const found = await checkDriveName(true);
             if (!found) { driveInput.focus(); return null; }
             const extra = {useExistingAudio: found.audio.id};
@@ -378,23 +381,50 @@
             return extra;
         }
 
+        // The Drive duplicate check is started early (as soon as the form has a recording, speaker and title)
+        // and the answer is kept for a minute, so Upload usually has it ready.
+        let dupCache = null; // {key, at, promise}
+        function duplicateRequest() {
+            const audioFile = document.getElementById('audio').files[0];
+            const pdfFile = document.getElementById('pdf').files[0];
+            return {
+                speaker: document.getElementById('speaker').value,
+                title: document.getElementById('title').value,
+                pubDate: document.getElementById('pubDate').value,
+                audioName: audioFile ? audioFile.name : '',
+                resourceName: pdfFile ? pdfFile.name : ''
+            };
+        }
+        function getDuplicates() {
+            const body = duplicateRequest();
+            const key = JSON.stringify(body);
+            if (dupCache && dupCache.key === key && Date.now() - dupCache.at < 60000) return dupCache.promise;
+            const promise = fetch('/api/files/check-duplicates', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: key
+            }).then(r => r.json());
+            dupCache = {key, at: Date.now(), promise};
+            promise.catch(() => { if (dupCache && dupCache.promise === promise) dupCache = null; });
+            return promise;
+        }
+        let prefetchTimer = null;
+        function prefetchDuplicates() {
+            clearTimeout(prefetchTimer);
+            prefetchTimer = setTimeout(() => {
+                if (!document.getElementById('driveFileName').hidden || !fileOf('audio')) return;
+                if (!Validation.validateSpeaker(document.getElementById('speaker').value).ok || !Validation.validateTitle(document.getElementById('title').value).ok) return;
+                getDuplicates().catch(() => {});
+            }, 800);
+        }
+        ['speaker', 'title', 'pubDate'].forEach(id => document.getElementById(id).addEventListener('input', prefetchDuplicates));
+        ['audio', 'pdf'].forEach(id => document.getElementById(id).addEventListener('change', prefetchDuplicates));
+
         async function askAboutDuplicates() {
             const extra = {};
             try {
-                const audioFile = document.getElementById('audio').files[0];
-                const pdfFile = document.getElementById('pdf').files[0];
-                const res = await fetch('/api/files/check-duplicates', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({
-                        speaker: document.getElementById('speaker').value,
-                        title: document.getElementById('title').value,
-                        pubDate: document.getElementById('pubDate').value,
-                        audioName: audioFile ? audioFile.name : '',
-                        resourceName: pdfFile ? pdfFile.name : ''
-                    })
-                });
-                const found = await res.json();
+                addLog('Checking Google Drive for files with the same names...');
+                const found = await getDuplicates();
                 for (const [key, label, field] of [['audio', 'Recording', 'useExistingAudio'], ['resource', 'Resources file', 'useExistingResource']]) {
                     if (!found[key]) continue;
                     const choice = await askDialog(label, found[key].name);
@@ -405,20 +435,34 @@
             return extra;
         }
 
-        function startUpload(extra) {
+        // Opens the log panel at once, so it is clear the upload has started.
+        function beginProgress() {
             panel.hidden = false;
             track.classList.remove('failed', 'finished');
             errorEl.hidden = true;
             logEl.textContent = '';
             setPercent(0);
-            addLog('Sending the recording to the app...');
+            addLog('Starting upload...');
+        }
+
+        function startUpload(extra) {
+            const audioFile = document.getElementById('audio').files[0];
+            const sizeMB = audioFile ? (audioFile.size / 1048576).toFixed(1) : null;
+            addLog(audioFile ? `Sending the recording to the app (${sizeMB} MB)...` : 'Sending the details to the app...');
+            let lastSentLogged = 0;
 
             const xhr = new XMLHttpRequest();
             xhr.open('POST', '/api/files/upload');
             xhr.setRequestHeader('Accept', 'application/x-ndjson');
 
             xhr.upload.onprogress = e => {
-                if (e.lengthComputable) setPercent(BROWSER_SHARE * e.loaded / e.total);
+                if (!e.lengthComputable) return;
+                setPercent(BROWSER_SHARE * e.loaded / e.total);
+                const pct = Math.floor(100 * e.loaded / e.total / 10) * 10;
+                if (pct > lastSentLogged && pct < 100) {
+                    lastSentLogged = pct;
+                    addLog(`  ...sending ${pct}%`);
+                }
             };
 
             let seen = 0;
