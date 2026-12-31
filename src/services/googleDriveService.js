@@ -177,18 +177,32 @@ async function findFilesByName(auth, name) {
     try {
         const res = await drive.files.list({
             q: `name = '${safe}' and '${driveFolderId()}' in parents and trashed = false`,
-            fields: 'files(id, name)',
+            fields: 'files(id, name, size)',
             pageSize: 10
         });
-        return (res.data.files || []).map(f => ({id: f.id, name: f.name}));
+        return (res.data.files || []).map(f => ({id: f.id, name: f.name, size: Number(f.size) || 0}));
     } catch (error) {
         throw new Error('Error looking in Google Drive: ' + error.message);
     }
 }
 
+/**
+ * Finds a recording already in the podcast Drive folder whose name is this base name plus a
+ * supported audio extension (.mp3, .m4a or .mp4), for example one that was uploaded by hand.
+ * @returns {Promise<Array<{id: string, name: string, size: number}>>}
+ */
+async function findAudioByBaseName(auth, base) {
+    const found = [];
+    for (const ext of ['.mp3', '.m4a', '.mp4']) {
+        found.push(...await findFilesByName(auth, base + ext));
+    }
+    return found;
+}
+
 module.exports = {
     authenticate,
     findFilesByName,
+    findAudioByBaseName,
     generateAuthUrl,
     authenticateCallback,
     uploadFile,
