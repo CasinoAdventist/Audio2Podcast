@@ -35,7 +35,7 @@ async function generateAuthUrl() {
         access_type: 'offline',
         // Always ask, so Google hands back a fresh long-lasting token when signing in again.
         prompt: 'consent',
-        scope: ['https://www.googleapis.com/auth/drive.file']
+        scope: [config.GOOGLE_SCOPE]
     });
 }
 
@@ -187,16 +187,21 @@ async function findFilesByName(auth, name) {
 }
 
 /**
- * Finds a recording already in the podcast Drive folder whose name is this base name plus a
- * supported audio extension (.mp3, .m4a or .mp4), for example one that was uploaded by hand.
- * @returns {Promise<Array<{id: string, name: string, size: number}>>}
+ * Looks up a recording by its id and checks it is in the podcast Drive folder (and not in the bin) and
+ * has a supported audio extension, for example one that was uploaded by hand.
+ * @returns {Promise<{id: string, name: string, size: number}|null>}
  */
-async function findAudioByBaseName(auth, base) {
-    const found = [];
-    for (const ext of ['.mp3', '.m4a', '.mp4']) {
-        found.push(...await findFilesByName(auth, base + ext));
+async function getAudioInFolder(auth, id) {
+    const drive = google.drive({version: 'v3', auth});
+    try {
+        const res = await drive.files.get({fileId: id, fields: 'id, name, size, parents, trashed', supportsAllDrives: true});
+        const f = res.data || {};
+        if (f.trashed || !Array.isArray(f.parents) || !f.parents.includes(driveFolderId())) return null;
+        if (!/\.(mp3|m4a|mp4)$/i.test(f.name || '')) return null;
+        return {id: f.id, name: f.name, size: Number(f.size) || 0};
+    } catch (error) {
+        return null;
     }
-    return found;
 }
 
 /**
@@ -219,7 +224,7 @@ module.exports = {
     authenticate,
     getFileNames,
     findFilesByName,
-    findAudioByBaseName,
+    getAudioInFolder,
     generateAuthUrl,
     authenticateCallback,
     uploadFile,

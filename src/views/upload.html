@@ -52,6 +52,7 @@
                 setMark('googleMark', d.authenticated);
                 document.getElementById('googleLink').hidden = d.authenticated;
                 document.getElementById('googleMessage').hidden = d.authenticated;
+                if (d.reason === 'scope') document.getElementById('googleMessage').textContent = 'The app now needs wider access to Google Drive (to see files you upload by hand). Click Authenticate and sign in with the Casino Google account once more, and allow access.';
             })
             .catch(() => setMark('googleMark', false));
         function checkGithub() {
@@ -91,6 +92,8 @@
         <input type="file" id="audio" name="audio" accept=".mp3,.m4a,.mp4,audio/mpeg,audio/mp4,audio/x-m4a" required>
         <div class="field-hint">Files over 1GB should be uploaded manually</div>
         <div class="field-error" id="err-audio" hidden></div>
+        <label for="driveFileName">Or the name of an audio file already in the Drive folder:</label>
+        <input type="text" id="driveFileName" autocomplete="off" spellcheck="false" placeholder="for example Sermon 27 Dec.mp3">
 
         <label for="pdf">Presentation Resources (optional):</label>
         <input type="file" id="pdf" name="pdf">
@@ -224,6 +227,11 @@
             event.preventDefault();
             // With no audio file chosen, the recording may already be in Drive (checked below).
             const noAudio = !fileOf('audio');
+            const driveName = document.getElementById('driveFileName').value.trim();
+            if (!noAudio && driveName) {
+                fieldError('audio', 'Choose a file, or type the name of a file in Drive, but not both.');
+                return;
+            }
             const allGood = FIELDS.filter(id => !(id === 'audio' && noAudio)).map(checkField).every(Boolean);
             if (!allGood) {
                 const first = FIELDS.find(id => !document.getElementById('err-' + id).hidden);
@@ -259,9 +267,10 @@
                 dlg.showModal();
             });
         }
-        // No audio file was chosen. Looks in Drive for a recording named for this episode (for example a
-        // large file uploaded by hand). If there is one the person can use it; if not, the audio box asks for a file.
+        // No audio file was chosen. Looks in the Drive folder for the file whose name was typed in (for example a
+        // large file uploaded by hand). If there is one the person can use it; if not, a message says so.
         async function askAboutDriveRecording() {
+            const driveName = document.getElementById('driveFileName').value.trim();
             try {
                 const res = await fetch('/api/files/check-duplicates', {
                     method: 'POST',
@@ -271,7 +280,8 @@
                         title: document.getElementById('title').value,
                         pubDate: document.getElementById('pubDate').value,
                         audioName: '',
-                        lookForDriveAudio: true
+                        lookForDriveAudio: true,
+                        driveFileName: driveName
                     })
                 });
                 const found = await res.json();
@@ -281,8 +291,10 @@
                     return null;
                 }
             } catch (e) { /* could not check: fall through to the normal message */ }
-            fieldError('audio', 'Please choose an MP3 or M4A audio file. (Over 1GB? Upload it to the Drive folder yourself, named like "2026-12-27 Speaker - Title.mp3", then leave this empty.)');
-            document.getElementById('audio').focus();
+            fieldError('audio', driveName
+                ? `No audio file named "${driveName}" was found in the Drive folder. Check the name, including .mp3 or .m4a.`
+                : 'Please choose an MP3 or M4A audio file, or type the name of one already in the Drive folder.');
+            document.getElementById((driveName ? 'driveFileName' : 'audio')).focus();
             return null;
         }
 

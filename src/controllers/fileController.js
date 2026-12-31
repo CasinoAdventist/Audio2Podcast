@@ -1,6 +1,6 @@
 // FILE: /node-audio-upload-app/node-audio-upload-app/src/controllers/fileController.js
 
-const {uploadFile, shareFile, uploadPdf, sharePdf, authenticate, findFilesByName, findAudioByBaseName, getFileNames} = require('../services/googleDriveService');
+const {uploadFile, shareFile, uploadPdf, sharePdf, authenticate, findFilesByName, getAudioInFolder, getFileNames} = require('../services/googleDriveService');
 const {getDriveAudioDuration} = require('../services/driveDuration');
 const {fetchLatestChanges, commitChanges, pushChanges} = require('../services/githubService');
 const config = require('../config');
@@ -132,13 +132,12 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
         } else {
             // The recording is already in Drive: find it, then read its size and length from there.
             report.log('Getting the latest podcast list from GitHub, and reading the recording in Google Drive...');
-            const [, candidates] = await Promise.all([
+            const [, driveFile] = await Promise.all([
                 fetchLatestChanges(config.get().feedRepo, config.get().feedBranch),
-                findAudioByBaseName(auth, baseName)
+                getAudioInFolder(auth, driveAudioId)
             ]);
-            const driveFile = (candidates || []).find(f => f.id === driveAudioId);
             if (!driveFile) {
-                throw new Error('The existing file could not be found in Google Drive any more. Please try the upload again.');
+                throw new Error('The existing file could not be found in the Google Drive folder any more. Please try the upload again.');
             }
             newFileName = driveFile.name;
             mime = Validation.AUDIO_TYPES[nodePath.extname(driveFile.name).toLowerCase()] || 'audio/mpeg';
@@ -403,7 +402,7 @@ exports.checkDuplicates = async (req, res) => {
             when = d.value;
         }
         if (!speaker.ok || !title.ok) return res.json(none);
-        // No audio file chosen: look for a recording already in Drive (any supported audio type).
+        // No audio file chosen: look for the recording, already in Drive, whose name was typed in.
         const noAudioChosen = !b.audioName;
         if (noAudioChosen && !b.lookForDriveAudio) return res.json(none);
         const datePart = toLocalInput(when).slice(0, 10);
@@ -411,10 +410,12 @@ exports.checkDuplicates = async (req, res) => {
         const auth = await authenticate();
         let audio;
         if (noAudioChosen) {
-            [audio] = await findAudioByBaseName(auth, base);
-        } else {
-            [audio] = await findFilesByName(auth, base + audioExtension({originalFilename: String(b.audioName)}));
+            const typed = String(b.driveFileName || '').trim();
+            if (!typed) return res.json(none);
+            [audio] = (await findFilesByName(auth, typed)).filter(f => /\.(mp3|m4a|mp4)$/i.test(f.name));
+            return res.json({audio: audio || null, resource: null});
         }
+        [audio] = await findFilesByName(auth, base + audioExtension({originalFilename: String(b.audioName)}));
         let resource = null;
         if (b.resourceName) {
             [resource] = await findFilesByName(auth, base + resourceExtension({originalFilename: String(b.resourceName)}));
