@@ -196,7 +196,8 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
         report.progress(100);
 
         console.log(`${new Date().toISOString()} File uploaded and RSS feed updated successfully.`);
-        report.log('All done. The episode is now in the podcast. (Podcast apps can take a little while to show it.)');
+        report.log('All done. Episode has been added, but may take a little while to show on podcast apps.');
+        report.log('=== SUCCESS ===');
         report.done('File uploaded and RSS feed updated successfully.');
     } catch (error) {
         console.error(`${new Date().toISOString()} Upload failed:`, error);
