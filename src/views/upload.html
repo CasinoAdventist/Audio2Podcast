@@ -45,6 +45,9 @@
         .drive-row input { flex: 1; min-width: 0; }
         .drive-tick { color: #2e9e2e; font-weight: bold; font-size: 1.5em; line-height: 40px; margin-right: 8px; }
         .drive-tick[hidden] { display: none; }
+        .file-row { display: flex; align-items: center; gap: 8px; }
+        .file-row input { flex: 1; min-width: 0; }
+        .file-row button[hidden] { display: none; }
     </style>
     <script>
         function setMark(id, ok) {
@@ -89,7 +92,10 @@
         <div class="field-error" id="err-audio" hidden></div>
 
         <label for="pdf">Presentation Resources (optional):</label>
-        <input type="file" id="pdf" name="pdf">
+        <div class="file-row">
+            <input type="file" id="pdf" name="pdf">
+            <button type="button" id="pdfRemove" class="small secondary" title="Remove the chosen resources file" hidden>&#10005; Remove</button>
+        </div>
         <div class="field-hint">Any kind of file, up to 1 GB.</div>
         <div class="field-error" id="err-pdf" hidden></div>
 
@@ -169,6 +175,7 @@
                 track.classList.add('finished');
                 form.reset();
                 ['audio', 'pdf'].forEach(kind => forgetStaged(kind));
+                document.getElementById('pdfRemove').hidden = true;
                 setDriveMode(false);
                 fetch('/api/files/settings').then(r => r.json()).then(st => { document.getElementById('pubDate').value = st.defaultLocal; document.getElementById('pubDate').max = st.maxLocal; initToggle(st); }).catch(() => {});
                 ['speaker', 'title', 'description'].forEach(id => document.getElementById(id).dispatchEvent(new Event('input')));
@@ -554,6 +561,16 @@
             });
         }
         ['audio', 'pdf'].forEach(kind => document.getElementById(kind).addEventListener('change', () => stageFile(kind)));
+
+        // The Remove button next to the resources file: clears the box and cancels the early copy.
+        const pdfRemove = document.getElementById('pdfRemove');
+        const showPdfRemove = () => { pdfRemove.hidden = !fileOf('pdf'); };
+        document.getElementById('pdf').addEventListener('change', showPdfRemove);
+        pdfRemove.addEventListener('click', () => {
+            const input = document.getElementById('pdf');
+            input.value = '';
+            input.dispatchEvent(new Event('change'));
+        });
 
         // Closing or leaving the page: the app deletes its partial and loaded copies.
         window.addEventListener('pagehide', () => {
