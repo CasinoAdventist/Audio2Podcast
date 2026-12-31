@@ -7,6 +7,11 @@ const fileController = require('../controllers/fileController');
 // Route for uploading audio files (and optional PDF attachment)
 router.post('/upload', fileController.uploadAudio);
 
+// Routes for files that are sent as soon as they are chosen, ahead of the Upload button
+router.post('/stage', fileController.stageFile);
+router.delete('/stage/:id', fileController.discardStaged);
+router.post('/stage-discard', fileController.discardStaged);
+
 // Route for the input limits and time zone the pages should use
 router.get('/settings', fileController.settings);
 
