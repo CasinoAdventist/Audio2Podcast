@@ -1,6 +1,6 @@
 // FILE: /node-audio-upload-app/node-audio-upload-app/src/controllers/fileController.js
 
-const {uploadFile, shareFile, uploadPdf, sharePdf, authenticate, findFilesByName, findAudioByBaseName} = require('../services/googleDriveService');
+const {uploadFile, shareFile, uploadPdf, sharePdf, authenticate, findFilesByName, findAudioByBaseName, getFileNames} = require('../services/googleDriveService');
 const {getDriveAudioDuration} = require('../services/driveDuration');
 const {fetchLatestChanges, commitChanges, pushChanges} = require('../services/githubService');
 const config = require('../config');
@@ -423,6 +423,22 @@ exports.checkDuplicates = async (req, res) => {
     } catch (error) {
         console.error(error);
         res.json(none);
+    }
+};
+
+// The names that Google Drive shows for files. Body: {ids: [...]}. Answers {names: {id: name}}.
+// Only the names that could be read are included, so a failure just means fewer (or no) names.
+exports.driveNames = async (req, res) => {
+    try {
+        const ids = (Array.isArray(req.body?.ids) ? req.body.ids : [])
+            .filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]{10,}$/.test(id))
+            .slice(0, 10);
+        if (!ids.length) return res.json({names: {}});
+        const auth = await authenticate();
+        res.json({names: await getFileNames(auth, ids)});
+    } catch (error) {
+        console.error(error.message);
+        res.json({names: {}});
     }
 };
 

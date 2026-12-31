@@ -645,3 +645,27 @@ describe('duplicate files in Drive', () => {
         });
     });
 });
+
+describe('driveNames', () => {
+    let mockRes;
+    beforeEach(() => {
+        mockRes = {status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis()};
+        googleDriveService.authenticate.mockResolvedValue({});
+    });
+    afterEach(() => jest.clearAllMocks());
+
+    test('answers with the names Drive has, ignoring bad ids', async () => {
+        const {driveNames} = require('../src/controllers/fileController');
+        googleDriveService.getFileNames.mockResolvedValue({'abcdefghij1': '2026-12-26 Ann - Hope.mp3'});
+        await driveNames({body: {ids: ['abcdefghij1', 'bad id!', 42]}}, mockRes);
+        expect(googleDriveService.getFileNames).toHaveBeenCalledWith({}, ['abcdefghij1']);
+        expect(mockRes.json).toHaveBeenCalledWith({names: {'abcdefghij1': '2026-12-26 Ann - Hope.mp3'}});
+    });
+
+    test('answers with no names, not an error, when Drive cannot be reached', async () => {
+        const {driveNames} = require('../src/controllers/fileController');
+        googleDriveService.authenticate.mockRejectedValue(new Error('No token'));
+        await driveNames({body: {ids: ['abcdefghij1']}}, mockRes);
+        expect(mockRes.json).toHaveBeenCalledWith({names: {}});
+    });
+});
