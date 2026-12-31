@@ -95,7 +95,7 @@
             $('githubStatus').textContent = 'checking with GitHub...';
             fetch('/api/auth/github-status').then(r => r.json()).then(d => {
                 if (mine !== githubCheck) return;
-                if (d.ok) setStatus($('githubStatus'), true, 'Valid token saved', '');
+                if (d.ok) setStatus($('githubStatus'), true, 'Valid Token', '');
                 else setStatus($('githubStatus'), false, '', 'Token saved, but GitHub did not accept it. ' + (d.message || ''));
             }).catch(() => { if (mine === githubCheck) setStatus($('githubStatus'), false, '', 'Token saved, but it could not be checked right now.'); });
         }
