@@ -46,7 +46,7 @@
             <p class="hint">The folder where the podcast feed was downloaded from GitHub. Usually a Podcast folder inside Audio2Podcast. If it is not there yet, the app downloads the feed into it (and creates the folder) when you save, and again each time the app starts.</p>
             <label for="feedRepoUrl">Podcast feed address on GitHub</label>
             <input type="text" id="feedRepoUrl" spellcheck="false" placeholder="https://github.com/your-name/Podcast">
-            <p class="hint">Used to download the feed. Leave it blank to use your GitHub username and "Podcast".</p>
+            <p class="hint">Used to download the feed. It is filled in from your GitHub username and "Podcast" if you have not set one.</p>
             <p><button type="button" id="downloadFeed" class="secondary" hidden>Download the podcast feed now</button> <span id="downloadStatus" role="status"></span></p>
             <label for="feedBranch">GitHub branch</label>
             <input type="text" id="feedBranch" spellcheck="false">
@@ -136,7 +136,8 @@
             document.querySelector('h1').textContent = 'Podcast Management - ' + s.organisationName;
             document.title = 'Settings - Podcast Management - ' + s.organisationName;
             $('feedRepo').value = s.feedRepo;
-            $('feedRepoUrl').value = s.feedRepoUrl;
+            // An empty box is filled with the address the app would use anyway, so it looks like a saved value.
+            $('feedRepoUrl').value = s.feedRepoUrl || s.suggestedFeedRepoUrl || '';
             $('feedRepoUrl').placeholder = s.suggestedFeedRepoUrl || 'https://github.com/your-name/Podcast';
             suggested = s.suggestedFeedRepo || '';
             $('suggestedPath').textContent = suggested;
