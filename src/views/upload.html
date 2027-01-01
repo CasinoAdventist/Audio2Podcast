@@ -10,31 +10,40 @@
 </head>
 <body>
     <h1>Casino Adventist - Podcast Management</h1>
+    <nav class="topnav">
+        <a href="/" class="current">Add episode</a>
+        <a href="/edit">Edit past episodes</a>
+        <a href="/settings">Settings</a>
+    </nav>
     <div id="authSection">
-        <h2>Authentications</h2>
-        <div class="auth-row">
-            <span class="auth-name">Google</span>
-            <span id="googleMark" class="auth-mark">checking...</span>
-            <a href="/api/auth/google" id="googleLink" hidden>Authenticate</a>
+        <div id="authReady" class="auth-ready" hidden>&#10003; Ready to upload: Google and GitHub are connected.</div>
+        <div id="authDetails">
+            <h2>Connections</h2>
+            <div class="auth-row">
+                <span class="auth-name">Google</span>
+                <span id="googleMark" class="auth-mark">checking...</span>
+                <span id="googleText" class="auth-text"></span>
+                <a href="/api/auth/google" id="googleLink" hidden>Connect to Google</a>
+            </div>
+            <div id="googleMessage" class="auth-message" hidden>Not connected to Google yet, or the connection has expired. Click Connect to Google and sign in with the Casino Google account.</div>
+            <div class="auth-row">
+                <span class="auth-name">GitHub</span>
+                <span id="githubMark" class="auth-mark">checking...</span>
+                <span id="githubText" class="auth-text"></span>
+            </div>
+            <div id="githubMessage" class="auth-message" hidden></div>
         </div>
-        <div id="googleMessage" class="auth-message" hidden>Not signed in to Google yet, or the sign-in has expired. Click Authenticate and sign in with the Casino Google account.</div>
-        <div class="auth-row">
-            <span class="auth-name">GitHub</span>
-            <span id="githubMark" class="auth-mark">checking...</span>
-        </div>
-        <div id="githubMessage" class="auth-message" hidden></div>
-        <p><a href="/settings">Settings</a> (Google and GitHub sign-in details)</p>
     </div>
     <dialog id="dupDialog">
         <form method="dialog" id="dupForm">
-            <h3>A file with this name already exists in Drive.</h3>
+            <h3>This file is already in Google Drive.</h3>
             <p id="dupName"></p>
-            <p>Use existing? Upload? or Cancel?</p>
-            <p class="hint"><b>Use existing</b> keeps the file already in Drive and uploads nothing.
-                <b>Upload</b> adds another copy next to it. Nothing in Drive is ever deleted or replaced.</p>
+            <p>Use the copy that is already there (recommended), or upload it again as a second copy?</p>
+            <p class="hint"><b>Use the one in Drive</b> keeps the file already there and uploads nothing.
+                <b>Upload another copy</b> adds a second copy next to it. Nothing in Drive is ever deleted or replaced.</p>
             <div class="dialog-buttons">
-                <button type="button" id="dupUse">Use existing</button>
-                <button type="button" id="dupUpload" class="secondary">Upload</button>
+                <button type="button" id="dupUse">Use the one in Drive</button>
+                <button type="button" id="dupUpload" class="secondary">Upload another copy</button>
                 <button type="button" id="dupCancel" class="secondary">Cancel</button>
             </div>
         </form>
@@ -50,11 +59,19 @@
         .file-row button[hidden] { display: none; }
     </style>
     <script>
+        const connected = {google: null, github: null};
         function setMark(id, ok) {
             const el = document.getElementById(id);
             el.textContent = ok ? '\u2713' : '\u2717';
             el.className = 'auth-mark ' + (ok ? 'ok' : 'bad');
             el.title = ok ? 'Ready' : 'Not ready';
+            const which = id === 'googleMark' ? 'google' : 'github';
+            document.getElementById(which + 'Text').textContent = ok ? 'Connected' : 'Not connected';
+            connected[which] = ok;
+            // When both are fine, the box shrinks to one green line.
+            const ready = connected.google === true && connected.github === true;
+            document.getElementById('authReady').hidden = !ready;
+            document.getElementById('authDetails').hidden = ready;
         }
         fetch('/api/auth/status')
             .then(r => r.json())
@@ -62,7 +79,7 @@
                 setMark('googleMark', d.authenticated);
                 document.getElementById('googleLink').hidden = d.authenticated;
                 document.getElementById('googleMessage').hidden = d.authenticated;
-                if (d.reason === 'scope') document.getElementById('googleMessage').textContent = 'The app now needs wider access to Google Drive (to see files you upload by hand). Click Authenticate and sign in with the Casino Google account once more, and allow access.';
+                if (d.reason === 'scope') document.getElementById('googleMessage').textContent = 'The app now needs wider access to Google Drive (to see files you upload by hand). Click Connect to Google and sign in with the Casino Google account once more, and allow access.';
             })
             .catch(() => setMark('googleMark', false));
         function checkGithub() {
@@ -82,13 +99,13 @@
 
     <form id="uploadForm" action="/api/files/upload" method="POST" enctype="multipart/form-data" novalidate>
         <h2>Add New Episode (Sermon, etc)</h2>
-        <label for="audio"><span id="audioLabel">Audio File (MP3 or M4A):</span> <button type="button" id="driveModeBtn" class="small secondary">Already Manually Uploaded ...</button></label>
+        <label for="audio"><span id="audioLabel">Audio File (MP3 or M4A):</span> <button type="button" id="driveModeBtn" class="small secondary">The recording is already in Google Drive</button></label>
         <input type="file" id="audio" name="audio" accept=".mp3,.m4a,.mp4,audio/mpeg,audio/mp4,audio/x-m4a" required>
         <div class="drive-row" id="driveRow" hidden>
             <span class="drive-tick" id="driveFound" title="Found in Drive" hidden>&#10003;</span>
             <input type="text" id="driveFileName" autocomplete="off" spellcheck="false" placeholder="File name in the Drive folder, e.g. Sermon 27 Dec.mp3" hidden>
         </div>
-        <div class="field-hint">Files over 1GB should be uploaded manually</div>
+        <div class="field-hint">Files over 1 GB are too big to upload here. Upload them to the Google Drive folder yourself, then click "The recording is already in Google Drive" above.</div>
         <div class="field-error" id="err-audio" hidden></div>
 
         <label for="pdf">Presentation Resources (optional):</label>
@@ -303,7 +320,7 @@
             driveCheckRun++;
             driveFound.hidden = true;
             document.getElementById('audioLabel').textContent = on ? 'Audio file name in Drive:' : 'Audio File (MP3 or M4A):';
-            driveBtn.textContent = on ? 'Choose a file instead' : 'Already Manually Uploaded ...';
+            driveBtn.textContent = on ? 'Choose a file instead' : 'The recording is already in Google Drive';
             fieldError('audio', '');
             (on ? driveInput : document.getElementById('audio')).focus();
         }
@@ -334,8 +351,8 @@
         const DRIVE_PROBLEMS = {
             empty: () => 'Type the name of the audio file in the Drive folder.',
             extension: () => 'The name must end in .mp3, .m4a or .mp4 (the file type).',
-            'not-signed-in': () => 'Google is not signed in. Click Authenticate at the top of the page, then try again.',
-            scope: () => 'Google needs a new sign-in for wider Drive access. Click Authenticate at the top of the page, allow access, then try again.',
+            'not-signed-in': () => 'Google is not signed in. Click Connect to Google at the top of the page, then try again.',
+            scope: () => 'Google needs a new sign-in for wider Drive access. Click Connect to Google at the top of the page, allow access, then try again.',
             drive: () => 'Could not reach Google Drive. Check this computer is online, then try again.',
             'not-found': n => `No audio file named "${n}" was found in the Drive folder. Check the spelling, and that the file is in the folder set on the Settings page.`,
             multiple: n => `More than one file named "${n}" is in the Drive folder, so the app cannot tell which to use. Rename or delete the extras in Drive, then try again.`,
@@ -660,7 +677,5 @@
         }
     </script>
 
-
-    <h2 id="editSection"><a href="/edit">Edit Past Episodes</a></h2>
 </body>
 </html>

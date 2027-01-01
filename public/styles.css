@@ -282,3 +282,14 @@ h2#editSection a {
 }
 
 #dupName { font-weight: bold; word-break: break-word; }
+
+/* Menu at the top of every page */
+.topnav { display: flex; gap: 8px; margin: 0 0 16px; flex-wrap: wrap; }
+.topnav a { padding: 8px 14px; border-radius: 4px; background: #fff; border: 1px solid #ccc; color: #333; text-decoration: none; font-weight: bold; }
+.topnav a:hover { background: #e8f4e8; }
+.topnav a.current { background: #5cb85c; border-color: #5cb85c; color: #fff; }
+
+/* Connections box */
+.auth-ready { color: #2e9e2e; font-weight: bold; padding: 4px 0; }
+.auth-ready[hidden], #authDetails[hidden] { display: none; }
+.auth-text { margin-right: 10px; }

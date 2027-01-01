@@ -28,7 +28,7 @@ exports.authenticateCallback = async (req, res) => {
     try {
         const { code } = req.query;
         await authenticateCallback(code);
-        res.status(200).send('Authenticated successfully. <a href="/settings">Go back</a>');
+        res.status(200).send('Connected to Google. <a href="/">Back to the app</a>');
     } catch (error) {
         console.error(error);
         res.status(500).send('An error occurred while authenticating.');
