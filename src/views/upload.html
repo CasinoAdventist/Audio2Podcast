@@ -34,23 +34,6 @@
             <div id="githubMessage" class="auth-message" hidden></div>
         </div>
     </div>
-    <dialog id="previewDialog">
-        <form method="dialog" id="previewForm">
-            <h3>Check the episode before it goes out</h3>
-            <p class="hint">This is how the episode will appear in podcast apps.</p>
-            <dl class="preview-list">
-                <dt>Title</dt><dd id="pvTitle"></dd>
-                <dt>Date</dt><dd id="pvDate"></dd>
-                <dt>Description</dt><dd id="pvDescription"></dd>
-                <dt>Recording</dt><dd id="pvAudio"></dd>
-                <dt>Resources</dt><dd id="pvPdf"></dd>
-            </dl>
-            <div class="dialog-buttons">
-                <button type="button" id="pvOk">Looks good, upload</button>
-                <button type="button" id="pvBack" class="secondary">Go back and edit</button>
-            </div>
-        </form>
-    </dialog>
     <dialog id="dupDialog">
         <form method="dialog" id="dupForm">
             <h3>This file is already in Google Drive.</h3>
@@ -289,46 +272,6 @@
                 if (first) document.getElementById(first).focus();
                 return;
             }
-            showPreview(driveMode).then(ok => { if (ok) beginUpload(driveMode); });
-        });
-
-        // Shows the title, date and so on as podcast apps will show them. Resolves true to go ahead.
-        const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-        function describeDate(value) {
-            const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
-            if (!m) return value;
-            const [, y, mo, d, h, mi] = m.map(Number);
-            const day = DAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()];
-            const h12 = h % 12 === 0 ? 12 : h % 12;
-            return `${day} ${d} ${MONTHS[mo - 1]} ${y}, ${h12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-        }
-        function showPreview(driveMode) {
-            const val = id => document.getElementById(id).value;
-            const speaker = Validation.cleanLine(val('speaker'));
-            const title = Validation.cleanLine(val('title'));
-            const description = Validation.cleanText(val('description'));
-            const set = (id, text, empty) => {
-                const el = document.getElementById(id);
-                el.textContent = text || empty;
-                el.classList.toggle('none', !text);
-            };
-            set('pvTitle', `${speaker} - ${title}`);
-            set('pvDate', `${describeDate(val('pubDate'))} ${document.getElementById('zoneLabel').textContent}`.trim());
-            set('pvDescription', description, '(none)');
-            set('pvAudio', driveMode ? driveInput.value.trim() + ' (already in Google Drive)' : (fileOf('audio') || {}).name);
-            set('pvPdf', fileOf('pdf') ? fileOf('pdf').name : '', '(none)');
-            return new Promise(resolve => {
-                const dlg = document.getElementById('previewDialog');
-                const finish = ok => { dlg.close(); resolve(ok); };
-                document.getElementById('pvOk').onclick = () => finish(true);
-                document.getElementById('pvBack').onclick = () => finish(false);
-                dlg.oncancel = e => { e.preventDefault(); finish(false); };
-                dlg.showModal();
-            });
-        }
-
-        function beginUpload(driveMode) {
             setBusy(true);
             beginProgress(); // show the log straight away, before any checks
             const stopped = () => { if (!hasStagingLog()) panel.hidden = true; setBusy(false); };
@@ -343,7 +286,7 @@
                 if (extra) startUpload(extra);
                 else stopped(); // cancelled
             });
-        }
+        });
 
         // Asks Google Drive whether files with these names are already there. For each one that is, the
         // person chooses Use existing, Upload or Cancel. Returns the extra form fields, or null for Cancel.
