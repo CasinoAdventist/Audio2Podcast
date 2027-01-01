@@ -236,3 +236,7 @@ button.small {
 .conn-line { margin: 0 0 16px; font-weight: bold; }
 .conn-line.ok, .conn-line.ok a { color: #2e9e2e; }
 .conn-line.bad, .conn-line.bad a { color: #d9534f; }
+#uploadButton:disabled { background-color: #b5b5b5; cursor: not-allowed; }
+.upload-paused { margin-left: 12px; color: #a94442; font-weight: bold; }
+.upload-paused[hidden] { display: none; }
+.upload-paused a { color: inherit; }

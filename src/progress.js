@@ -35,9 +35,11 @@ function createReporter(res, stream) {
 
 /**
  * Turns a technical error into a short explanation a non-technical person can act on.
+ * `uploaded` says whether the recording had already reached Google Drive when the error happened,
+ * so the message never claims something was uploaded when it was not.
  * The full error is still printed in the Terminal window for troubleshooting.
  */
-function friendlyError(error) {
+function friendlyError(error, {uploaded = false} = {}) {
     const text = `${error?.code || ''} ${error?.message || error || ''}`.toLowerCase();
     const has = (...words) => words.some(w => text.includes(w));
 
@@ -57,13 +59,17 @@ function friendlyError(error) {
         return 'Google would not allow this. The signed-in account may not have permission to add files to the recordings folder.';
     }
     if (has('authentication failed', 'permission denied', 'could not read username', 'terminal prompts disabled', 'repository not found', 'access denied')) {
-        return 'The recording was uploaded, but GitHub would not accept the podcast update because this computer is not signed in to GitHub. The GitHub access token may be missing or have expired.';
+        return uploaded
+            ? 'The recording was uploaded, but GitHub would not accept the podcast update because this computer is not signed in to GitHub. The GitHub access token may be missing or have expired. Open Settings to fix it.'
+            : 'GitHub would not accept this computer\'s sign-in, so nothing was uploaded. The GitHub access token may be missing or have expired. Open Settings to fix it, then try again.';
     }
     if (has('non-fast-forward', 'rejected', 'fetch first', 'merge conflict', 'conflict')) {
         return 'The podcast list on GitHub was changed by someone else while this was running. Nothing was lost. Wait a minute and try again.';
     }
     if (has('error fetching changes', 'error committing', 'error pushing')) {
-        return 'The recording was uploaded, but updating the podcast list on GitHub failed. Check the podcast folder on this computer and your GitHub sign-in, then try again.';
+        return uploaded
+            ? 'The recording was uploaded, but updating the podcast list on GitHub failed. Check the podcast folder on this computer and your GitHub sign-in, then try again.'
+            : 'The latest podcast list could not be fetched from GitHub, so nothing was uploaded. Check the podcast folder and your GitHub sign-in on the Settings page, then try again.';
     }
     if (has('settings.json', 'enoent')) {
         return 'A setup file or folder is missing on this computer (the "config" folder or the podcast folder). Open the Settings page to check.';

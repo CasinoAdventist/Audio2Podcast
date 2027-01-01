@@ -42,26 +42,30 @@
     </style>
     <script>
         // One line shows whether Google and GitHub are both working. Details and fixes are on the Settings page.
-        const connected = {google: null, github: null};
-        function setConnected(which, ok) {
-            connected[which] = ok;
-            if (connected.google === null || connected.github === null) return;
-            const ready = connected.google && connected.github;
+        // Upload is paused while either one is not working.
+        let connectionsOk = false;
+        function showConnections(ok) {
+            connectionsOk = ok;
             const line = document.getElementById('connStatus');
-            line.className = 'conn-line ' + (ready ? 'ok' : 'bad');
-            line.innerHTML = ready
+            line.className = 'conn-line ' + (ok ? 'ok' : 'bad');
+            line.innerHTML = ok
                 ? '&#10003; Connections are ready (see <a href="/settings">Settings</a> for details)'
                 : '&#10007; <a href="/settings">Connections not yet established</a>';
+            document.getElementById('uploadPaused').hidden = ok;
+            updateUploadButton();
         }
-        fetch('/api/auth/status')
-            .then(r => r.json())
-            .then(d => setConnected('google', d.authenticated))
-            .catch(() => setConnected('google', false));
-        fetch('/api/auth/github-status')
-            .then(r => r.json())
-            .then(d => setConnected('github', d.ok))
-            .catch(() => setConnected('github', false));
-
+        // Asks the app about Google and GitHub. Resolves to true only when both are working.
+        function refreshConnections() {
+            const ask = url => fetch(url).then(r => r.json()).catch(() => ({}));
+            return Promise.all([ask('/api/auth/status'), ask('/api/auth/github-status')]).then(([g, h]) => {
+                const ok = g.authenticated === true && h.ok === true;
+                showConnections(ok);
+                return ok;
+            });
+        }
+        refreshConnections();
+        // Coming back to this tab (for example after fixing something in Settings) checks again.
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && !uploadBusy) refreshConnections(); });
     </script>
 
     <form id="uploadForm" action="/api/files/upload" method="POST" enctype="multipart/form-data" novalidate>
@@ -99,7 +103,8 @@
         <input type="datetime-local" id="pubDate" name="pubDate" required>
         <div class="field-error" id="err-pubDate" hidden></div>
 
-        <button type="submit" id="uploadButton">Upload</button>
+        <button type="submit" id="uploadButton" disabled>Upload</button>
+        <span id="uploadPaused" class="upload-paused" hidden>Uploading is paused until the connections are ready. See <a href="/settings">Settings</a>.</span>
     </form>
 
     <div id="progressPanel" hidden>
@@ -113,9 +118,14 @@
         const form = document.getElementById('uploadForm');
         const button = document.getElementById('uploadButton');
         // While an upload is running the button says so and cannot be clicked again.
+        let uploadBusy = false;
+        function updateUploadButton() {
+            button.disabled = uploadBusy || !connectionsOk;
+            button.textContent = uploadBusy ? 'Uploading - please wait...' : 'Upload';
+        }
         function setBusy(busy) {
-            button.disabled = busy;
-            button.textContent = busy ? 'Uploading - please wait...' : 'Upload';
+            uploadBusy = busy;
+            updateUploadButton();
         }
         const panel = document.getElementById('progressPanel');
         const track = document.getElementById('wormTrack');
@@ -240,6 +250,14 @@
                 return;
             }
             setBusy(true);
+            // Connections may have been fixed (or lost) since the page loaded, so check once more first.
+            refreshConnections().then(ok => {
+                if (!ok) { setBusy(false); return; }
+                beginUpload(driveMode);
+            });
+        });
+
+        function beginUpload(driveMode) {
             beginProgress(); // show the log straight away, before any checks
             const stopped = () => { if (!hasStagingLog()) panel.hidden = true; setBusy(false); };
             if (driveMode) {
@@ -253,7 +271,7 @@
                 if (extra) startUpload(extra);
                 else stopped(); // cancelled
             });
-        });
+        }
 
         // Asks Google Drive whether files with these names are already there. For each one that is, the
         // person chooses Use existing, Upload or Cancel. Returns the extra form fields, or null for Cancel.
