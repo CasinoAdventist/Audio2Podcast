@@ -15,7 +15,7 @@
         <a href="/edit">Edit past episodes</a>
         <a href="/settings">Settings</a>
     </nav>
-    <div id="connStatus" class="conn-line" role="status">Checking connections...</div>
+    <div id="connStatus" class="conn-line bad" role="status" hidden>&#10007; <a href="/settings">Connections not yet established</a></div>
     <dialog id="dupDialog">
         <form method="dialog" id="dupForm">
             <h3>This file is already in Google Drive.</h3>
@@ -41,16 +41,13 @@
         .file-row button[hidden] { display: none; }
     </style>
     <script>
-        // One line shows whether Google and GitHub are both working. Details and fixes are on the Settings page.
+        // A red link to Settings shows only when Google or GitHub is not working.
         // Upload is paused while either one is not working.
         let connectionsOk = false;
         function showConnections(ok) {
             connectionsOk = ok;
-            const line = document.getElementById('connStatus');
-            line.className = 'conn-line ' + (ok ? 'ok' : 'bad');
-            line.innerHTML = ok
-                ? '&#10003; Connections are ready (see <a href="/settings">Settings</a> for details)'
-                : '&#10007; <a href="/settings">Connections not yet established</a>';
+            // Nothing is shown when all is well; the red link appears only when something is not working.
+            document.getElementById('connStatus').hidden = ok;
             document.getElementById('uploadPaused').hidden = ok;
             updateUploadButton();
         }
