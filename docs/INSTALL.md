@@ -172,16 +172,22 @@ cd C:\
 git clone https://github.com/CasinoAdventist/Audio2Podcast
 ```
 
-4. Now download your **podcast feed** the same way, next to the app. Mac:
+4. Now download your **podcast feed** into a folder called `Podcast` **inside** the app folder, so everything lives under `Audio2Podcast`. Mac:
 
 ```
-git clone https://github.com/YOUR-GITHUB-USERNAME/YOUR-PODCAST-REPO
+cd ~/Audio2Podcast
+git clone https://github.com/YOUR-GITHUB-USERNAME/YOUR-PODCAST-REPO Podcast
 ```
 
-   Windows: the same command, typed after `cd C:\`.
+   Windows:
+
+```
+cd C:\Audio2Podcast
+git clone https://github.com/YOUR-GITHUB-USERNAME/YOUR-PODCAST-REPO Podcast
+```
 
    Note: if it asks for a username and password for your own repo, you can press Ctrl+C to cancel. Public repos download without one. Use the `https://` address (not the `git@` one).
-5. You now have two folders: `Audio2Podcast` (the app) and `YOUR-PODCAST-REPO` (your feed).
+5. You now have one main folder, `Audio2Podcast` (the app), with your feed in a `Podcast` folder inside it. The app ignores that folder when it updates itself.
 6. Run these lines to install what the app needs. **Mac:**
 
 ```
@@ -203,7 +209,7 @@ npm install
 All your private settings (podcast folder, Google details, GitHub token) are kept in one file, `config/settings.json`, inside `Audio2Podcast`. It is **never uploaded to GitHub**, and you never need to edit it by hand: you fill it in on the app's **Settings** page.
 
 1. Start the app (Step 8) and click **Settings** at the top of the main page (or open **http://localhost:3000/settings**).
-2. **Podcast folder:** where the feed folder from Step 6 lives (for example `/Users/YOUR-MAC-USERNAME/YOUR-PODCAST-REPO` on a Mac, or `C:\YOUR-PODCAST-REPO` on Windows). On a Mac, to find your username type `whoami` in Terminal.
+2. **Podcast folder:** the `Podcast` folder inside `Audio2Podcast` from Step 6 (for example `/Users/YOUR-MAC-USERNAME/Audio2Podcast/Podcast` on a Mac, or `C:\Audio2Podcast\Podcast` on Windows). The Settings page suggests this folder when the box is empty: click **Use this folder**. A green tick confirms the folder and its feed file were found.
 3. **Time zone:** your church's time zone, for example `+10:00` (Queensland and NSW standard time), `+11:00` (summer time) or `-05:00`. It is a fixed offset, so change it by hand if your clocks change.
 4. **Google Drive folder ID:** from Step 5.
 5. **Google:** click **Choose file** under "Load from the file Google gave you" and pick the client file you downloaded in Step 5d, or type the client ID and secret in.
