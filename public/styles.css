@@ -186,7 +186,7 @@ button:hover {
 }
 
 /* GitHub sign-in dialog and duplicate-file dialog */
-#githubDialog, #dupDialog {
+#githubDialog, #dupDialog, #previewDialog {
     border: none;
     border-radius: 6px;
     padding: 20px 24px;
@@ -194,16 +194,16 @@ button:hover {
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
 }
 
-#githubDialog::backdrop, #dupDialog::backdrop {
+#githubDialog::backdrop, #dupDialog::backdrop, #previewDialog::backdrop {
     background: rgba(0, 0, 0, 0.4);
 }
 
-#githubDialog form, #dupForm {
+#githubDialog form, #dupForm, #previewForm {
     box-shadow: none;
     padding: 0;
 }
 
-#githubDialog .hint, #dupDialog .hint {
+#githubDialog .hint, #dupDialog .hint, #previewDialog .hint {
     font-size: 0.9em;
     color: #555;
 }
@@ -293,3 +293,10 @@ h2#editSection a {
 .auth-ready { color: #2e9e2e; font-weight: bold; padding: 4px 0; }
 .auth-ready[hidden], #authDetails[hidden] { display: none; }
 .auth-text { margin-right: 10px; }
+
+/* Episode preview dialog */
+.preview-list { margin: 12px 0; }
+.preview-list dt { font-weight: bold; color: #555; font-size: 0.85em; margin-top: 10px; }
+.preview-list dd { margin: 2px 0 0; word-break: break-word; white-space: pre-wrap; max-height: 8em; overflow-y: auto; }
+.preview-list dd.none { color: #888; }
+#pvTitle { font-size: 1.15em; font-weight: bold; }
