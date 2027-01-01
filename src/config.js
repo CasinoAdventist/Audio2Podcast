@@ -13,6 +13,7 @@ const path = require('path');
 // Google Drive access the app asks for: the whole Drive, so it can also see, name and share files that
 // were put in the podcast folder by hand (the narrower "drive.file" only sees files the app made).
 const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive';
+const DEFAULT_ORGANISATION = 'Casino Adventist';
 const DEFAULT_REDIRECT = 'http://localhost:3000/api/auth/google/callback';
 
 const configDir = () => process.env.A2P_CONFIG_DIR || path.join(__dirname, '../config');
@@ -26,6 +27,7 @@ const legacyPaths = () => ({
 
 function defaults() {
     return {
+        organisationName: DEFAULT_ORGANISATION,
         feedRepo: '',
         feedBranch: 'main',
         utcOffset: '+10:00',
@@ -47,6 +49,7 @@ function normalize(raw) {
     const g = r.google && typeof r.google === 'object' ? r.google : {};
     const h = r.github && typeof r.github === 'object' ? r.github : {};
     return {
+        organisationName: str(r.organisationName) || d.organisationName,
         feedRepo: str(r.feedRepo),
         feedBranch: str(r.feedBranch) || d.feedBranch,
         utcOffset: str(r.utcOffset) || d.utcOffset,
@@ -150,6 +153,7 @@ const mask = s => (s ? '********' : '');
 /** What the browser is allowed to see: secrets are only ever shown as asterisks. */
 function masked(settings = get()) {
     return {
+        organisationName: settings.organisationName,
         feedRepo: settings.feedRepo,
         feedBranch: settings.feedBranch,
         utcOffset: settings.utcOffset,
@@ -170,4 +174,4 @@ function masked(settings = get()) {
     };
 }
 
-module.exports = {get, update, masked, settingsPath, googleTokenOk, GOOGLE_SCOPE, DEFAULT_REDIRECT};
+module.exports = {get, update, masked, settingsPath, googleTokenOk, GOOGLE_SCOPE, DEFAULT_REDIRECT, DEFAULT_ORGANISATION};

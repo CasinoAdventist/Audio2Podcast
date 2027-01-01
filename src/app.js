@@ -3,6 +3,8 @@ const fileRoutes = require('./routes/fileRoutes');
 const authRoutes = require('./routes/authRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
 const path = require('path');
+const fs = require('fs');
+const config = require('./config');
 require('./services/staging').init();
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -17,6 +19,15 @@ app.use((req, _res, next) => {
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../public')));
 
+// Pages are sent with the organisation name (from the Settings page) filled in, so it shows at once.
+const escapeHtml = text => String(text).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+function sendPage(res, name) {
+    fs.readFile(path.join(__dirname, 'views', name), 'utf8', (error, html) => {
+        if (error) return res.status(500).send('This page could not be loaded.');
+        res.type('html').send(html.replace(/\{\{ORGANISATION\}\}/g, escapeHtml(config.get().organisationName)));
+    });
+}
+
 // Routes
 app.use('/api/files', fileRoutes);
 app.use('/api/auth', authRoutes);
@@ -24,17 +35,17 @@ app.use('/api/app-settings', settingsRoutes);
 
 // Serve the upload page
 app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'views', 'upload.html'));
+    sendPage(res, 'upload.html');
 });
 
 // Serve the edit entries page
 app.get('/edit', (req, res) => {
-    res.sendFile(path.join(__dirname, 'views', 'edit.html'));
+    sendPage(res, 'edit.html');
 });
 
 // Serve the settings page (Google and GitHub sign-in details, folders, time zone)
 app.get('/settings', (req, res) => {
-    res.sendFile(path.join(__dirname, 'views', 'settings.html'));
+    sendPage(res, 'settings.html');
 });
 
 // Start the server
