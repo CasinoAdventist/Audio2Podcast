@@ -232,10 +232,10 @@ button.small {
 .topnav a:hover { background: #e8f4e8; }
 .topnav a.current { background: #5cb85c; border-color: #5cb85c; color: #fff; }
 
-/* One-line connection status on the upload page */
-.conn-line { margin: 0 0 16px; font-weight: bold; }
-.conn-line.ok, .conn-line.ok a { color: #2e9e2e; }
-.conn-line.bad, .conn-line.bad a { color: #d9534f; }
+/* Red warning on the upload page when a connection is not working */
+.conn-line { margin: 0 0 16px; font-weight: bold; color: #d9534f; }
+.conn-line[hidden] { display: none; }
+.conn-line a { color: #d9534f; }
 #uploadButton:disabled { background-color: #b5b5b5; cursor: not-allowed; }
 .upload-paused { margin-left: 12px; color: #a94442; font-weight: bold; }
 .upload-paused[hidden] { display: none; }
