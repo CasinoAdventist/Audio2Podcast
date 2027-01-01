@@ -12,7 +12,7 @@ if errorlevel 1 (
 )
 
 echo ==========================================
-echo    Casino Adventist - Podcast Management
+echo    Podcast Management
 echo ==========================================
 echo.
 
