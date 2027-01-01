@@ -42,7 +42,7 @@ function friendlyError(error) {
     const has = (...words) => words.some(w => text.includes(w));
 
     if (has('no token found', 'invalid_grant', 'invalid credentials', 'invalid_client', 'unauthorized_client', 'token has been expired', 'login required') || has('401')) {
-        return 'Google no longer recognises the sign-in. Click "Connect to Google" at the top of the page, sign in with the Casino Google account, then try again.';
+        return 'Google no longer recognises the sign-in. Open Settings and click "Connect to Google", sign in with the Casino Google account, then try again.';
     }
     if (has('enotfound', 'etimedout', 'econnreset', 'econnrefused', 'eai_again', 'socket hang up', 'network', 'could not resolve host', 'unable to access')) {
         return 'The internet connection dropped, or Google or GitHub could not be reached. Check this computer is online, then try again.';

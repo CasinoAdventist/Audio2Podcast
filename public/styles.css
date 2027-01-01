@@ -293,3 +293,8 @@ h2#editSection a {
 .auth-ready { color: #2e9e2e; font-weight: bold; padding: 4px 0; }
 .auth-ready[hidden], #authDetails[hidden] { display: none; }
 .auth-text { margin-right: 10px; }
+
+/* One-line connection status on the upload page */
+.conn-line { margin: 0 0 16px; font-weight: bold; }
+.conn-line.ok, .conn-line.ok a { color: #2e9e2e; }
+.conn-line.bad, .conn-line.bad a { color: #d9534f; }

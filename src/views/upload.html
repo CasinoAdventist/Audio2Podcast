@@ -15,25 +15,7 @@
         <a href="/edit">Edit past episodes</a>
         <a href="/settings">Settings</a>
     </nav>
-    <div id="authSection">
-        <div id="authReady" class="auth-ready" hidden>&#10003; Ready to upload: Google and GitHub are connected.</div>
-        <div id="authDetails">
-            <h2>Connections</h2>
-            <div class="auth-row">
-                <span class="auth-name">Google</span>
-                <span id="googleMark" class="auth-mark">checking...</span>
-                <span id="googleText" class="auth-text"></span>
-                <a href="/api/auth/google" id="googleLink" hidden>Connect to Google</a>
-            </div>
-            <div id="googleMessage" class="auth-message" hidden>Not connected to Google yet, or the connection has expired. Click Connect to Google and sign in with the Casino Google account.</div>
-            <div class="auth-row">
-                <span class="auth-name">GitHub</span>
-                <span id="githubMark" class="auth-mark">checking...</span>
-                <span id="githubText" class="auth-text"></span>
-            </div>
-            <div id="githubMessage" class="auth-message" hidden></div>
-        </div>
-    </div>
+    <div id="connStatus" class="conn-line" role="status">Checking connections...</div>
     <dialog id="dupDialog">
         <form method="dialog" id="dupForm">
             <h3>This file is already in Google Drive.</h3>
@@ -59,38 +41,26 @@
         .file-row button[hidden] { display: none; }
     </style>
     <script>
+        // One line shows whether Google and GitHub are both working. Details and fixes are on the Settings page.
         const connected = {google: null, github: null};
         function setMark(id, ok) {
-            const el = document.getElementById(id);
-            el.textContent = ok ? '\u2713' : '\u2717';
-            el.className = 'auth-mark ' + (ok ? 'ok' : 'bad');
-            el.title = ok ? 'Ready' : 'Not ready';
-            const which = id === 'googleMark' ? 'google' : 'github';
-            document.getElementById(which + 'Text').textContent = ok ? 'Connected' : 'Not connected';
-            connected[which] = ok;
-            // When both are fine, the box shrinks to one green line.
-            const ready = connected.google === true && connected.github === true;
-            document.getElementById('authReady').hidden = !ready;
-            document.getElementById('authDetails').hidden = ready;
+            connected[id === 'googleMark' ? 'google' : 'github'] = ok;
+            const line = document.getElementById('connStatus');
+            if (connected.google === null || connected.github === null) return;
+            const ready = connected.google && connected.github;
+            line.className = 'conn-line ' + (ready ? 'ok' : 'bad');
+            line.innerHTML = ready
+                ? '&#10003; Connections are ready (see <a href="/settings">Settings</a> for details)'
+                : '&#10007; A connection is not working (see <a href="/settings">Settings</a> to fix it)';
         }
         fetch('/api/auth/status')
             .then(r => r.json())
-            .then(d => {
-                setMark('googleMark', d.authenticated);
-                document.getElementById('googleLink').hidden = d.authenticated;
-                document.getElementById('googleMessage').hidden = d.authenticated;
-                if (d.reason === 'scope') document.getElementById('googleMessage').textContent = 'The app now needs wider access to Google Drive (to see files you upload by hand). Click Connect to Google and sign in with the Casino Google account once more, and allow access.';
-            })
+            .then(d => setMark('googleMark', d.authenticated))
             .catch(() => setMark('googleMark', false));
         function checkGithub() {
             fetch('/api/auth/github-status')
                 .then(r => r.json())
-                .then(d => {
-                    setMark('githubMark', d.ok);
-                    const msg = document.getElementById('githubMessage');
-                    msg.textContent = d.message || '';
-                    msg.hidden = d.ok;
-                })
+                .then(d => setMark('githubMark', d.ok))
                 .catch(() => setMark('githubMark', false));
         }
         checkGithub();
@@ -351,8 +321,8 @@
         const DRIVE_PROBLEMS = {
             empty: () => 'Type the name of the audio file in the Drive folder.',
             extension: () => 'The name must end in .mp3, .m4a or .mp4 (the file type).',
-            'not-signed-in': () => 'Google is not signed in. Click Connect to Google at the top of the page, then try again.',
-            scope: () => 'Google needs a new sign-in for wider Drive access. Click Connect to Google at the top of the page, allow access, then try again.',
+            'not-signed-in': () => 'Google is not signed in. Open Settings and click Connect to Google, then try again.',
+            scope: () => 'Google needs a new sign-in for wider Drive access. Open Settings and click Connect to Google, allow access, then try again.',
             drive: () => 'Could not reach Google Drive. Check this computer is online, then try again.',
             'not-found': n => `No audio file named "${n}" was found in the Drive folder. Check the spelling, and that the file is in the folder set on the Settings page.`,
             multiple: n => `More than one file named "${n}" is in the Drive folder, so the app cannot tell which to use. Rename or delete the extras in Drive, then try again.`,
