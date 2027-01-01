@@ -43,27 +43,24 @@
     <script>
         // One line shows whether Google and GitHub are both working. Details and fixes are on the Settings page.
         const connected = {google: null, github: null};
-        function setMark(id, ok) {
-            connected[id === 'googleMark' ? 'google' : 'github'] = ok;
-            const line = document.getElementById('connStatus');
+        function setConnected(which, ok) {
+            connected[which] = ok;
             if (connected.google === null || connected.github === null) return;
             const ready = connected.google && connected.github;
+            const line = document.getElementById('connStatus');
             line.className = 'conn-line ' + (ready ? 'ok' : 'bad');
             line.innerHTML = ready
                 ? '&#10003; Connections are ready (see <a href="/settings">Settings</a> for details)'
-                : '&#10007; A connection is not working (see <a href="/settings">Settings</a> to fix it)';
+                : '&#10007; <a href="/settings">Connections not yet established</a>';
         }
         fetch('/api/auth/status')
             .then(r => r.json())
-            .then(d => setMark('googleMark', d.authenticated))
-            .catch(() => setMark('googleMark', false));
-        function checkGithub() {
-            fetch('/api/auth/github-status')
-                .then(r => r.json())
-                .then(d => setMark('githubMark', d.ok))
-                .catch(() => setMark('githubMark', false));
-        }
-        checkGithub();
+            .then(d => setConnected('google', d.authenticated))
+            .catch(() => setConnected('google', false));
+        fetch('/api/auth/github-status')
+            .then(r => r.json())
+            .then(d => setConnected('github', d.ok))
+            .catch(() => setConnected('github', false));
 
     </script>
 
