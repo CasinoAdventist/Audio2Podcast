@@ -33,6 +33,7 @@ function defaults() {
     return {
         organisationName: DEFAULT_ORGANISATION,
         feedRepo: '',
+        feedRepoUrl: '',
         feedBranch: 'main',
         utcOffset: '+10:00',
         driveFolderId: '',
@@ -55,6 +56,7 @@ function normalize(raw) {
     return {
         organisationName: str(r.organisationName) || d.organisationName,
         feedRepo: str(r.feedRepo),
+        feedRepoUrl: str(r.feedRepoUrl),
         feedBranch: str(r.feedBranch) || d.feedBranch,
         utcOffset: str(r.utcOffset) || d.utcOffset,
         driveFolderId: str(r.driveFolderId),
@@ -160,6 +162,8 @@ function masked(settings = get()) {
         organisationName: settings.organisationName,
         suggestedFeedRepo: suggestedFeedRepo(),
         feedRepo: settings.feedRepo,
+        feedRepoUrl: settings.feedRepoUrl,
+        suggestedFeedRepoUrl: settings.github.username ? `https://github.com/${settings.github.username}/Podcast` : '',
         feedBranch: settings.feedBranch,
         utcOffset: settings.utcOffset,
         driveFolderId: settings.driveFolderId,
@@ -179,4 +183,8 @@ function masked(settings = get()) {
     };
 }
 
-module.exports = {get, update, masked, settingsPath, googleTokenOk, GOOGLE_SCOPE, DEFAULT_REDIRECT, DEFAULT_ORGANISATION};
+/** The GitHub address of the podcast feed: the one saved, or a guess from the GitHub username. */
+const feedRepoUrl = (settings = get()) => settings.feedRepoUrl || (settings.github.username ? `https://github.com/${settings.github.username}/Podcast` : '');
+const feedFolder = (settings = get()) => settings.feedRepo || suggestedFeedRepo();
+
+module.exports = {get, update, masked, feedRepoUrl, feedFolder, settingsPath, googleTokenOk, GOOGLE_SCOPE, DEFAULT_REDIRECT, DEFAULT_ORGANISATION};

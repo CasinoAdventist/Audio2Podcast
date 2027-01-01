@@ -1,7 +1,7 @@
 // Plain-English explanations for GitHub problems, shared by the main page and the Settings page.
 
 const GITHUB_MESSAGES = {
-    'missing-folder': 'The podcast folder was not found on this computer. Check the podcast folder on the Settings page (/settings) and that the Podcast repo has been cloned there.',
+    'missing-folder': 'The podcast folder was not found on this computer. Open the Settings page and click "Download the podcast feed now", or check the podcast folder there.',
     'not-signed-in': 'This computer is not signed in to GitHub. When Terminal asks, enter your GitHub username and the access token (not your password). See the setup steps.',
     'offline': 'GitHub could not be reached. Check this computer is online.',
     'not-found': 'GitHub says it cannot find the Podcast repo, or this account is not allowed to use it. Check the repo address and the access token permissions.',

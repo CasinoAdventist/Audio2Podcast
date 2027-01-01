@@ -14,6 +14,10 @@
         #saveMessage.bad { color: #a94442; }
         #googleDisconnect, #githubDisconnect { background: #d9534f; color: #fff; border-color: #d9534f; }
         #googleDisconnect:hover, #githubDisconnect:hover { background: #c9302c; border-color: #c9302c; }
+        .tick-row { display: flex; align-items: flex-start; }
+        .tick-row input { flex: 1; min-width: 0; }
+        .tick { color: #2e9e2e; font-weight: bold; font-size: 1.5em; line-height: 40px; margin-right: 8px; }
+        .tick[hidden] { display: none; }
         .secret-note { color: #555; font-size: 0.9em; }
     </style>
 </head>
@@ -33,10 +37,17 @@
             <input type="text" id="organisationName" maxlength="80" spellcheck="false">
             <p class="hint">Shown at the top of every page as "Podcast Management - " followed by this name. It updates as soon as you save.</p>
             <label for="feedRepo">Podcast folder on this computer</label>
-            <input type="text" id="feedRepo" spellcheck="false">
+            <div class="tick-row">
+                <span id="folderTick" class="tick" title="Folder found, and the feed file is there" hidden>&#10003;</span>
+                <input type="text" id="feedRepo" spellcheck="false">
+            </div>
             <p id="folderStatus" class="hint" role="status"></p>
             <p class="hint" id="folderSuggest" hidden>Suggested: <code id="suggestedPath"></code> <button type="button" id="useSuggested" class="small secondary">Use this folder</button></p>
-            <p class="hint">The folder where the podcast feed was downloaded from GitHub. Usually a Podcast folder inside Audio2Podcast.</p>
+            <p class="hint">The folder where the podcast feed was downloaded from GitHub. Usually a Podcast folder inside Audio2Podcast. If it is not there yet, the app downloads the feed into it (and creates the folder) when you save, and again each time the app starts.</p>
+            <label for="feedRepoUrl">Podcast feed address on GitHub</label>
+            <input type="text" id="feedRepoUrl" spellcheck="false" placeholder="https://github.com/your-name/Podcast">
+            <p class="hint">Used to download the feed. Leave it blank to use your GitHub username and "Podcast".</p>
+            <p><button type="button" id="downloadFeed" class="secondary" hidden>Download the podcast feed now</button> <span id="downloadStatus" role="status"></span></p>
             <label for="feedBranch">GitHub branch</label>
             <input type="text" id="feedBranch" spellcheck="false">
             <label for="utcOffset">Time zone (hours from UTC, like +10:00)</label>
@@ -86,14 +97,34 @@
             const value = $('feedRepo').value.trim();
             $('folderSuggest').hidden = !!value || !suggested;
             const status = $('folderStatus');
-            if (!value) { status.textContent = ''; return; }
+            $('folderTick').hidden = true;
+            if (!value) { status.textContent = ''; $('downloadFeed').hidden = false; return; }
             fetch('/api/app-settings/check-folder?path=' + encodeURIComponent(value)).then(r => r.json()).then(d => {
                 if (mine !== folderRun) return;
-                status.style.color = d.state === 'ok' ? '#2e9e2e' : '#d9534f';
-                status.textContent = (d.state === 'ok' ? '\u2713 ' : '\u2717 ') + d.message;
+                // Found: just a green tick beside the box. Otherwise a red explanation underneath.
+                $('folderTick').hidden = d.state !== 'ok';
+                status.style.color = '#d9534f';
+                status.textContent = d.state === 'ok' ? '' : '\u2717 ' + d.message;
+                $('downloadFeed').hidden = !(d.state === 'missing' || d.state === 'empty');
             }).catch(() => { if (mine === folderRun) status.textContent = ''; });
         }
         $('feedRepo').addEventListener('input', () => { clearTimeout(folderTimer); folderTimer = setTimeout(checkFolder, 500); });
+        // The manual way to download the podcast feed (it also happens by itself on save and when the app starts).
+        $('downloadFeed').addEventListener('click', async () => {
+            const out = $('downloadStatus'), btn = $('downloadFeed');
+            btn.disabled = true; out.style.color = ''; out.textContent = 'Downloading the podcast feed... this can take a few seconds.';
+            try {
+                const d = await (await fetch('/api/app-settings/download-feed', {method: 'POST'})).json();
+                out.style.color = d.ok ? '#2e9e2e' : '#d9534f';
+                out.textContent = (d.ok ? '\u2713 ' : '\u2717 ') + d.message;
+                if (d.ok && d.settings) $('feedRepo').value = d.settings.feedRepo;
+                checkFolder();
+            } catch (err) {
+                out.style.color = '#d9534f';
+                out.textContent = '\u2717 Could not reach the app. Check it is still running in the window that opened with it.';
+            }
+            btn.disabled = false;
+        });
         $('useSuggested').addEventListener('click', () => { $('feedRepo').value = suggested; checkFolder(); });
 
         function setStatus(el, ok, yes, no) {
@@ -105,6 +136,8 @@
             document.querySelector('h1').textContent = 'Podcast Management - ' + s.organisationName;
             document.title = 'Settings - Podcast Management - ' + s.organisationName;
             $('feedRepo').value = s.feedRepo;
+            $('feedRepoUrl').value = s.feedRepoUrl;
+            $('feedRepoUrl').placeholder = s.suggestedFeedRepoUrl || 'https://github.com/your-name/Podcast';
             suggested = s.suggestedFeedRepo || '';
             $('suggestedPath').textContent = suggested;
             checkFolder();
@@ -166,9 +199,9 @@
         $('settingsForm').addEventListener('submit', async e => {
             e.preventDefault();
             const msg = $('saveMessage');
-            msg.className = ''; msg.textContent = 'Saving (a new GitHub login is checked with GitHub, which can take a few seconds)...';
+            msg.className = ''; msg.textContent = 'Saving (GitHub is contacted to check the login and download the podcast feed, which can take a few seconds)...';
             const body = {
-                organisationName: $('organisationName').value, feedRepo: $('feedRepo').value, feedBranch: $('feedBranch').value,
+                organisationName: $('organisationName').value, feedRepo: $('feedRepo').value, feedRepoUrl: $('feedRepoUrl').value, feedBranch: $('feedBranch').value,
                 utcOffset: $('utcOffset').value, driveFolderId: $('driveFolderId').value,
                 google: {clientId: $('clientId').value, clientSecret: $('clientSecret').value,
                     redirectUri: $('redirectUri').value, signOut: signOut.google},

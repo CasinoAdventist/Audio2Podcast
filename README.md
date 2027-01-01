@@ -41,7 +41,7 @@ node-audio-upload-app
    cd node-audio-upload-app
    ```
 
-   Then download your podcast feed into a `Podcast` folder inside it: `git clone https://github.com/YOUR-GITHUB-USERNAME/YOUR-PODCAST-REPO Podcast`. The Settings page suggests this folder and checks that it holds the feed.
+   The podcast feed is downloaded for you into a `Podcast` folder inside it (when you save Settings, and when the app starts). To do it by hand: `git clone https://github.com/YOUR-GITHUB-USERNAME/YOUR-PODCAST-REPO Podcast`.
 
 3. Install the dependencies:
    ```

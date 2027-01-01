@@ -7,5 +7,6 @@ const settingsController = require('../controllers/settingsController');
 router.get('/', settingsController.get);
 router.get('/check-folder', settingsController.checkFolder);
 router.put('/', settingsController.save);
+router.post('/download-feed', settingsController.downloadFeed);
 
 module.exports = router;

@@ -10,9 +10,9 @@ const config = require('../config');
  * written to a file git can see, never put on a command line, and never logged. If no token is
  * saved, git falls back to whatever sign-in this computer already has.
  */
-function gitFor(cwd) {
+function gitFor(cwd, login = config.get().github) {
     const git = simpleGit(cwd);
-    const {username, token} = config.get().github;
+    const {username, token} = login;
     const env = {...process.env, GIT_TERMINAL_PROMPT: '0'};
     if (username && token) {
         Object.assign(env, {
