@@ -204,7 +204,7 @@ All your private settings (podcast folder, Google details, GitHub token) are kep
 
 1. Start the app (Step 8) and click **Settings** at the top of the main page (or open **http://localhost:3000/settings**).
 2. **Podcast folder:** the `Podcast` folder inside `Audio2Podcast` (for example `/Users/YOUR-MAC-USERNAME/Audio2Podcast/Podcast` on a Mac, or `C:\Audio2Podcast\Podcast` on Windows). The Settings page suggests this folder when the box is empty: click **Use this folder**. A green tick confirms the folder and its feed file were found.
-   **Podcast feed address:** your feed's GitHub address, for example `https://github.com/YOUR-GITHUB-USERNAME/YOUR-PODCAST-REPO`. Leave it blank to use your GitHub username and a repo called `Podcast`.
+   **Podcast feed address:** your feed's GitHub address, for example `https://github.com/YOUR-GITHUB-USERNAME/YOUR-PODCAST-REPO`. It is filled in for you from your GitHub username and a repo called `Podcast`: change it if your feed has another name.
    Fill in the GitHub username and token (item 6) **before** you click Save, so the download can sign in.
 3. **Time zone:** your church's time zone, for example `+10:00` (Queensland and NSW standard time), `+11:00` (summer time) or `-05:00`. It is a fixed offset, so change it by hand if your clocks change.
 4. **Google Drive folder ID:** from Step 5.
