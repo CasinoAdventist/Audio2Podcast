@@ -1,5 +1,7 @@
 // The Settings page's data: shows the saved settings with secrets hidden, and saves changes.
 
+const fs = require('fs');
+const path = require('path');
 const config = require('../config');
 const {parseOffset} = require('../../public/validation');
 const {isLocalRequest, isLocalOrigin} = require('../localOnly');
@@ -10,6 +12,23 @@ const OFFSET_PATTERN = /^(?:UTC)?[+-]\d{1,2}(?::?\d{2})?$/i;
 
 exports.get = (req, res) => {
     res.json(config.masked());
+};
+
+/** Looks at a folder on this computer and says whether it holds the podcast feed (rss_feed.xml). */
+function describeFolder(folder) {
+    const dir = typeof folder === 'string' ? folder.trim() : '';
+    if (!dir) return {state: 'empty', message: ''};
+    let isDir = false;
+    try { isDir = fs.statSync(dir).isDirectory(); } catch (error) { /* not there */ }
+    if (!isDir) return {state: 'missing', message: 'Folder not found. Check the location, and that the podcast feed was downloaded there.'};
+    if (!fs.existsSync(path.join(dir, 'rss_feed.xml'))) return {state: 'nofeed', message: 'The folder exists, but the feed file (rss_feed.xml) is not in it. Check this is the downloaded podcast feed folder.'};
+    return {state: 'ok', message: 'Folder found, and the feed file is there.'};
+}
+exports.describeFolder = describeFolder;
+
+exports.checkFolder = (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({state: 'empty', message: ''});
+    res.json(describeFolder(req.query.path));
 };
 
 /**

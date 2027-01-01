@@ -5,6 +5,7 @@ const router = express.Router();
 const settingsController = require('../controllers/settingsController');
 
 router.get('/', settingsController.get);
+router.get('/check-folder', settingsController.checkFolder);
 router.put('/', settingsController.save);
 
 module.exports = router;
