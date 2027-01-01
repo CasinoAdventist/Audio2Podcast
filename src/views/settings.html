@@ -34,7 +34,9 @@
             <p class="hint">Shown at the top of every page as "Podcast Management - " followed by this name. It updates as soon as you save.</p>
             <label for="feedRepo">Podcast folder on this computer</label>
             <input type="text" id="feedRepo" spellcheck="false">
-            <p class="hint">The folder where the Podcast repo from GitHub was downloaded.</p>
+            <p id="folderStatus" class="hint" role="status"></p>
+            <p class="hint" id="folderSuggest" hidden>Suggested: <code id="suggestedPath"></code> <button type="button" id="useSuggested" class="small secondary">Use this folder</button></p>
+            <p class="hint">The folder where the podcast feed was downloaded from GitHub. Usually a Podcast folder inside Audio2Podcast.</p>
             <label for="feedBranch">GitHub branch</label>
             <input type="text" id="feedBranch" spellcheck="false">
             <label for="utcOffset">Time zone (hours from UTC, like +10:00)</label>
@@ -76,6 +78,23 @@
         const $ = id => document.getElementById(id);
         const MASK = '********';
         let signOut = {google: false, github: false};
+        let suggested = '';
+        // Shows whether the podcast folder typed in really holds the podcast feed.
+        let folderRun = 0, folderTimer = null;
+        function checkFolder() {
+            const mine = ++folderRun;
+            const value = $('feedRepo').value.trim();
+            $('folderSuggest').hidden = !!value || !suggested;
+            const status = $('folderStatus');
+            if (!value) { status.textContent = ''; return; }
+            fetch('/api/app-settings/check-folder?path=' + encodeURIComponent(value)).then(r => r.json()).then(d => {
+                if (mine !== folderRun) return;
+                status.style.color = d.state === 'ok' ? '#2e9e2e' : '#d9534f';
+                status.textContent = (d.state === 'ok' ? '\u2713 ' : '\u2717 ') + d.message;
+            }).catch(() => { if (mine === folderRun) status.textContent = ''; });
+        }
+        $('feedRepo').addEventListener('input', () => { clearTimeout(folderTimer); folderTimer = setTimeout(checkFolder, 500); });
+        $('useSuggested').addEventListener('click', () => { $('feedRepo').value = suggested; checkFolder(); });
 
         function setStatus(el, ok, yes, no) {
             el.textContent = ok ? '\u2713 ' + yes : '\u2717 ' + no;
@@ -86,6 +105,9 @@
             document.querySelector('h1').textContent = 'Podcast Management - ' + s.organisationName;
             document.title = 'Settings - Podcast Management - ' + s.organisationName;
             $('feedRepo').value = s.feedRepo;
+            suggested = s.suggestedFeedRepo || '';
+            $('suggestedPath').textContent = suggested;
+            checkFolder();
             $('feedBranch').value = s.feedBranch;
             $('utcOffset').value = s.utcOffset;
             $('driveFolderId').value = s.driveFolderId;

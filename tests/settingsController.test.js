@@ -73,3 +73,18 @@ test('an organisation name that is too long is refused', async () => {
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ok: false}));
     expect(config.state.organisationName).toBe('Example Church');
 });
+
+describe('describeFolder', () => {
+    const fs = require('fs'); const os = require('os'); const path = require('path');
+    const {describeFolder} = require('../src/controllers/settingsController');
+    let dir;
+    beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'a2p-folder-')); });
+    afterEach(() => fs.rmSync(dir, {recursive: true, force: true}));
+    test('blank, missing, empty folder and real feed folder', () => {
+        expect(describeFolder('').state).toBe('empty');
+        expect(describeFolder(path.join(dir, 'nope')).state).toBe('missing');
+        expect(describeFolder(dir).state).toBe('nofeed');
+        fs.writeFileSync(path.join(dir, 'rss_feed.xml'), '<rss/>');
+        expect(describeFolder(dir).state).toBe('ok');
+    });
+});

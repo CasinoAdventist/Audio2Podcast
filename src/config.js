@@ -16,6 +16,10 @@ const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const DEFAULT_ORGANISATION = 'Casino Adventist';
 const DEFAULT_REDIRECT = 'http://localhost:3000/api/auth/google/callback';
 
+// Where the podcast feed folder is suggested to go: a "Podcast" folder inside the app's own folder.
+// path.join gives the right separators for Mac and Windows.
+const suggestedFeedRepo = () => path.join(__dirname, '..', 'Podcast');
+
 const configDir = () => process.env.A2P_CONFIG_DIR || path.join(__dirname, '../config');
 const settingsPath = () => path.join(configDir(), 'settings.json');
 const legacyPaths = () => ({
@@ -154,6 +158,7 @@ const mask = s => (s ? '********' : '');
 function masked(settings = get()) {
     return {
         organisationName: settings.organisationName,
+        suggestedFeedRepo: suggestedFeedRepo(),
         feedRepo: settings.feedRepo,
         feedBranch: settings.feedBranch,
         utcOffset: settings.utcOffset,

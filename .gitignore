@@ -68,6 +68,9 @@ src/main/default/lwc/ovcLogDetailView/*
 **.tsbuildinfo
 !build/locf
 
+# The downloaded podcast feed (its own Git repository) lives inside the app folder
+/Podcast/
+
 config/*
 !config/*.example.json
 tmpclaude*
