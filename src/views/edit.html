@@ -59,14 +59,18 @@
         .att-url button.copy { padding: 0.1rem 0.5rem; font-size: 0.8rem; margin: 0; flex: none; }
         .pdf-hint { font-size: 0.85rem; color: #666; margin-top: 0.2rem; margin-bottom: 0.4rem; }
         .form-buttons { margin-top: 0.8rem; display: flex; align-items: center; }
-        .form-buttons #deleteBtn { margin-left: auto; background: #d9534f; }
-        .form-buttons #deleteBtn:hover { background: #c9302c; }
+        .form-buttons #deleteBtn { margin-left: auto; background: #fff; color: #c9302c; border: 1px solid #d9534f; }
+        .form-buttons #deleteBtn:hover { background: #d9534f; color: #fff; }
         #deleteLog { display: none; margin-top: 0.6rem; height: 110px; overflow-y: auto; background: #fafafa; border: 1px solid #ccc; border-radius: 4px; padding: 8px; font-family: Menlo, Consolas, monospace; font-size: 13px; white-space: pre-wrap; }
     </style>
 </head>
 <body>
+    <nav class="topnav">
+        <a href="/">Add episode</a>
+        <a href="/edit" class="current">Edit past episodes</a>
+        <a href="/settings">Settings</a>
+    </nav>
     <h1>Edit Past Episodes</h1>
-    <p><a href="/">Back to Upload</a></p>
 
     <h2>Select an Entry to Edit</h2>
     <div id="pageNotice" style="font-weight:bold; margin-bottom:0.8rem;"></div>
@@ -113,8 +117,9 @@
         <div class="form-buttons">
             <button type="submit">Save Changes</button>
             <button type="button" id="cancelBtn" style="margin-left:0.5rem; background:#888;">Cancel</button>
-            <button type="button" id="deleteBtn">Delete</button>
+            <button type="button" id="deleteBtn" title="Remove this episode from the podcast. The audio stays in Google Drive.">Delete episode</button>
         </div>
+        <p class="pdf-hint" style="text-align:right">Deleting removes the episode from the podcast list only. The audio file stays in Google Drive.</p>
         <div id="deleteLog" aria-live="polite"></div>
     </form>
 
@@ -187,7 +192,7 @@
             }
 
             if (entries.length === 0) {
-                list.textContent = 'No entries found.';
+                list.textContent = 'No episodes yet. Add one from the "Add episode" page.';
                 return;
             }
             list.innerHTML = '';

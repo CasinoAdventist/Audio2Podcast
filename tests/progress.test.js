@@ -2,8 +2,8 @@ const {createReporter, friendlyError} = require('../src/progress');
 
 describe('friendlyError', () => {
     test.each([
-        [new Error('No token found. Please authenticate first.'), 'Authenticate'],
-        [new Error('invalid_grant'), 'Authenticate'],
+        [new Error('No token found. Please authenticate first.'), 'Connect to Google'],
+        [new Error('invalid_grant'), 'Connect to Google'],
         [new Error('getaddrinfo ENOTFOUND www.googleapis.com'), 'internet connection'],
         [new Error('Error pushing changes: Authentication failed'), 'GitHub'],
         [new Error('The user\'s Drive storage quota has been exceeded'), 'full'],
