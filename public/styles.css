@@ -140,53 +140,8 @@ button:hover {
     display: none;
 }
 
-/* Authentications checklist */
-#authSection {
-    background: #fff;
-    padding: 10px 20px 14px;
-    margin-bottom: 20px;
-    border-radius: 5px;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-}
-
-#authSection h2 {
-    margin: 8px 0;
-}
-
-.auth-row {
-    margin: 6px 0;
-    font-size: 1.1em;
-}
-
-.auth-name {
-    display: inline-block;
-    width: 5em;
-    font-weight: bold;
-}
-
-.auth-mark.ok {
-    color: #2e9e2e;
-    font-size: 1.3em;
-    font-weight: bold;
-}
-
-.auth-mark.bad {
-    color: #d9534f;
-    font-size: 1.3em;
-    font-weight: bold;
-}
-
-.auth-message {
-    margin: 2px 0 8px 5em;
-    color: #a94442;
-}
-
-.auth-message[hidden] {
-    display: none;
-}
-
-/* GitHub sign-in dialog and duplicate-file dialog */
-#githubDialog, #dupDialog {
+/* Duplicate-file dialog */
+#dupDialog {
     border: none;
     border-radius: 6px;
     padding: 20px 24px;
@@ -194,22 +149,18 @@ button:hover {
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
 }
 
-#githubDialog::backdrop, #dupDialog::backdrop {
+#dupDialog::backdrop {
     background: rgba(0, 0, 0, 0.4);
 }
 
-#githubDialog form, #dupForm {
+#dupForm {
     box-shadow: none;
     padding: 0;
 }
 
-#githubDialog .hint, #dupDialog .hint {
+#dupDialog .hint {
     font-size: 0.9em;
     color: #555;
-}
-
-#githubDialog .auth-message {
-    margin-left: 0;
 }
 
 .dialog-buttons {
@@ -268,17 +219,9 @@ button.small {
     vertical-align: middle;
 }
 
-/* Section headings inside boxes, and the Edit Past Episodes heading link */
+/* Section headings inside boxes */
 #uploadForm h2 {
     margin: 0 0 14px;
-}
-
-h2#editSection {
-    margin-top: 40px;
-}
-
-h2#editSection a {
-    color: inherit;
 }
 
 #dupName { font-weight: bold; word-break: break-word; }
@@ -289,7 +232,11 @@ h2#editSection a {
 .topnav a:hover { background: #e8f4e8; }
 .topnav a.current { background: #5cb85c; border-color: #5cb85c; color: #fff; }
 
-/* Connections box */
-.auth-ready { color: #2e9e2e; font-weight: bold; padding: 4px 0; }
-.auth-ready[hidden], #authDetails[hidden] { display: none; }
-.auth-text { margin-right: 10px; }
+/* One-line connection status on the upload page */
+.conn-line { margin: 0 0 16px; font-weight: bold; }
+.conn-line.ok, .conn-line.ok a { color: #2e9e2e; }
+.conn-line.bad, .conn-line.bad a { color: #d9534f; }
+#uploadButton:disabled { background-color: #b5b5b5; cursor: not-allowed; }
+.upload-paused { margin-left: 12px; color: #a94442; font-weight: bold; }
+.upload-paused[hidden] { display: none; }
+.upload-paused a { color: inherit; }

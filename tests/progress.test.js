@@ -13,6 +13,17 @@ describe('friendlyError', () => {
     });
 });
 
+describe('friendlyError wording before and after the upload', () => {
+    const githubFailure = new Error('Error fetching changes: could not read Username (terminal prompts disabled)');
+    test('does not claim the recording was uploaded when the failure came first', () => {
+        expect(friendlyError(githubFailure)).toContain('nothing was uploaded');
+        expect(friendlyError(githubFailure)).not.toContain('was uploaded, but');
+    });
+    test('says so when the recording was already uploaded', () => {
+        expect(friendlyError(new Error('Error pushing changes: Authentication failed'), {uploaded: true})).toContain('was uploaded, but');
+    });
+});
+
 describe('createReporter', () => {
     const makeRes = () => ({
         writeHead: jest.fn(),

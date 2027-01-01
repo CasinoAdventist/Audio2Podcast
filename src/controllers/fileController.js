@@ -160,6 +160,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
 
     const report = createReporter(res, stream);
     const mb = bytes => (bytes / 1048576).toFixed(1);
+    let uploaded = false; // becomes true once the recording is in Google Drive
     try {
         const datePart = toLocalInput(pubDate).slice(0, 10);
         const baseName = `${datePart} ${speaker} - ${sermonTitle}`;
@@ -233,6 +234,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
                     report.log(`  ...${pct}% of the recording uploaded`);
                 }
             }, mime);
+            uploaded = true;
             report.log('Recording uploaded.');
         }
         report.progress(75);
@@ -284,7 +286,7 @@ const processRequest = async (res, audioFile, speaker, sermonTitle, description,
         report.done('File uploaded and RSS feed updated successfully.');
     } catch (error) {
         console.error(`${new Date().toISOString()} Upload failed:`, error);
-        report.fail(friendlyError(error));
+        report.fail(friendlyError(error, {uploaded}));
     }
 };
 
