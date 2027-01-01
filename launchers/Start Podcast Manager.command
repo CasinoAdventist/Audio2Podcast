@@ -9,7 +9,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 URL="http://localhost:3000"
 clear
 echo "=========================================="
-echo "   Casino Adventist - Podcast Management"
+echo "   Podcast Management"
 echo "=========================================="
 echo
 

@@ -60,3 +60,16 @@ test('leaving the GitHub token alone does not contact GitHub', async () => {
     await call({github: {username: config.state.github.username, token: '********'}});
     expect(connectWithToken).not.toHaveBeenCalled();
 });
+
+test('the organisation name is saved, and a blank one keeps the saved name', async () => {
+    await call({organisationName: '  Example Church '});
+    expect(config.state.organisationName).toBe('Example Church');
+    await call({organisationName: ''});
+    expect(config.state.organisationName).toBe('Example Church');
+});
+
+test('an organisation name that is too long is refused', async () => {
+    const res = await call({organisationName: 'x'.repeat(81)});
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ok: false}));
+    expect(config.state.organisationName).toBe('Example Church');
+});

@@ -27,6 +27,10 @@ exports.save = async (req, res) => {
     // A value the person typed (not blank, not the asterisk placeholder).
     const secret = v => { const t = text(v); return t && !t.includes('*') ? t : undefined; };
 
+    const organisationName = text(body.organisationName);
+    if (organisationName && (organisationName.length > 80 || /[\u0000-\u001f]/.test(organisationName))) {
+        return res.json({ok: false, message: 'The organisation name should be on one line and no longer than 80 characters.'});
+    }
     const feedBranch = text(body.feedBranch);
     const utcOffset = text(body.utcOffset);
     if (utcOffset && (!OFFSET_PATTERN.test(utcOffset) || Math.abs(parseOffset(utcOffset)) > 14 * 60)) {
@@ -48,6 +52,7 @@ exports.save = async (req, res) => {
     try {
         config.update(c => {
             const oldClient = `${c.google.clientId}|${c.google.clientSecret}`;
+            if (organisationName) c.organisationName = organisationName;
             if (text(body.feedRepo) !== undefined) c.feedRepo = text(body.feedRepo);
             if (feedBranch) c.feedBranch = feedBranch;
             if (utcOffset) c.utcOffset = utcOffset;

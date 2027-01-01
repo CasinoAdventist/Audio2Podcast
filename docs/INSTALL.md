@@ -342,7 +342,7 @@ Use the `github.io` address from Step 3, not the `raw.githubusercontent.com` one
 Read the note beside it. "Private" means the Drive file must be set to "Anyone with the link can view". "Google shows a warning page" means the file is very large, and podcast apps cannot play it. Upload a smaller version.
 
 **I want to change the church name in the page heading**
-The headings in `src/views/upload.html` and `src/views/edit.html` contain the text "Casino Adventist - Podcast Management". Ask a helper to change them, or edit those two lines in a text editor.
+Open the **Settings** page and change **Organisation name**, then click **Save**. Every page heading reads "Podcast Management - " followed by that name.
 
 ---
 

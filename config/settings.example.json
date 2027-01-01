@@ -1,4 +1,5 @@
 {
+    "organisationName": "YOUR CHURCH NAME",
     "feedRepo": "/path/to/local/clone/of/YOUR-PODCAST-REPO",
     "feedBranch": "main",
     "utcOffset": "+10:00",

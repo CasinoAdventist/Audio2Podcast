@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Settings - Podcast Management</title>
+    <title>Settings - Podcast Management - {{ORGANISATION}}</title>
     <link rel="stylesheet" href="/styles.css">
     <style>
         .hint { font-size: 0.9em; color: #555; margin-top: 2px; }
@@ -18,7 +18,7 @@
     </style>
 </head>
 <body>
-    <h1>Casino Adventist - Podcast Management</h1>
+    <h1>Podcast Management - {{ORGANISATION}}</h1>
     <nav class="topnav">
         <a href="/">Add episode</a>
         <a href="/edit">Edit past episodes</a>
@@ -29,6 +29,9 @@
     <form id="settingsForm" autocomplete="off">
         <fieldset>
             <legend>Podcast</legend>
+            <label for="organisationName">Organisation name</label>
+            <input type="text" id="organisationName" maxlength="80" spellcheck="false">
+            <p class="hint">Shown at the top of every page as "Podcast Management - " followed by this name. It updates as soon as you save.</p>
             <label for="feedRepo">Podcast folder on this computer</label>
             <input type="text" id="feedRepo" spellcheck="false">
             <p class="hint">The folder where the Podcast repo from GitHub was downloaded.</p>
@@ -79,6 +82,9 @@
             el.style.color = ok ? '#2e9e2e' : '#d9534f';
         }
         function fill(s) {
+            $('organisationName').value = s.organisationName;
+            document.querySelector('h1').textContent = 'Podcast Management - ' + s.organisationName;
+            document.title = 'Settings - Podcast Management - ' + s.organisationName;
             $('feedRepo').value = s.feedRepo;
             $('feedBranch').value = s.feedBranch;
             $('utcOffset').value = s.utcOffset;
@@ -140,7 +146,7 @@
             const msg = $('saveMessage');
             msg.className = ''; msg.textContent = 'Saving (a new GitHub login is checked with GitHub, which can take a few seconds)...';
             const body = {
-                feedRepo: $('feedRepo').value, feedBranch: $('feedBranch').value,
+                organisationName: $('organisationName').value, feedRepo: $('feedRepo').value, feedBranch: $('feedBranch').value,
                 utcOffset: $('utcOffset').value, driveFolderId: $('driveFolderId').value,
                 google: {clientId: $('clientId').value, clientSecret: $('clientSecret').value,
                     redirectUri: $('redirectUri').value, signOut: signOut.google},

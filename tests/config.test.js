@@ -88,3 +88,16 @@ test('a Google sign-in made with the old narrow access needs signing in again', 
     config.update(c => { c.google.token = current; });
     expect(config.masked().google).toEqual(expect.objectContaining({signedIn: true, needsNewSignIn: false}));
 });
+
+test('the organisation name defaults to Casino Adventist, also for an older settings file without it', () => {
+    expect(config.get().organisationName).toBe('Casino Adventist');
+    write('settings.json', {feedRepo: '/x'});
+    expect(config.get().organisationName).toBe('Casino Adventist');
+    expect(config.masked().organisationName).toBe('Casino Adventist');
+});
+
+test('a saved organisation name is kept in settings.json', () => {
+    config.update(c => { c.organisationName = '  Example Church  '; });
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).organisationName).toBe('Example Church');
+    expect(config.get().organisationName).toBe('Example Church');
+});
