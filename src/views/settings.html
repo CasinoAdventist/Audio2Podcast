@@ -14,6 +14,10 @@
         #saveMessage.bad { color: #a94442; }
         #googleDisconnect, #githubDisconnect { background: #d9534f; color: #fff; border-color: #d9534f; }
         #googleDisconnect:hover, #githubDisconnect:hover { background: #c9302c; border-color: #c9302c; }
+        .tick-row { display: flex; align-items: flex-start; }
+        .tick-row input { flex: 1; min-width: 0; }
+        .tick { color: #2e9e2e; font-weight: bold; font-size: 1.5em; line-height: 40px; margin-right: 8px; }
+        .tick[hidden] { display: none; }
         .secret-note { color: #555; font-size: 0.9em; }
     </style>
 </head>
@@ -33,7 +37,10 @@
             <input type="text" id="organisationName" maxlength="80" spellcheck="false">
             <p class="hint">Shown at the top of every page as "Podcast Management - " followed by this name. It updates as soon as you save.</p>
             <label for="feedRepo">Podcast folder on this computer</label>
-            <input type="text" id="feedRepo" spellcheck="false">
+            <div class="tick-row">
+                <span id="folderTick" class="tick" title="Folder found, and the feed file is there" hidden>&#10003;</span>
+                <input type="text" id="feedRepo" spellcheck="false">
+            </div>
             <p id="folderStatus" class="hint" role="status"></p>
             <p class="hint" id="folderSuggest" hidden>Suggested: <code id="suggestedPath"></code> <button type="button" id="useSuggested" class="small secondary">Use this folder</button></p>
             <p class="hint">The folder where the podcast feed was downloaded from GitHub. Usually a Podcast folder inside Audio2Podcast. If it is not there yet, the app downloads the feed into it (and creates the folder) when you save, and again each time the app starts.</p>
@@ -90,11 +97,14 @@
             const value = $('feedRepo').value.trim();
             $('folderSuggest').hidden = !!value || !suggested;
             const status = $('folderStatus');
+            $('folderTick').hidden = true;
             if (!value) { status.textContent = ''; $('downloadFeed').hidden = false; return; }
             fetch('/api/app-settings/check-folder?path=' + encodeURIComponent(value)).then(r => r.json()).then(d => {
                 if (mine !== folderRun) return;
-                status.style.color = d.state === 'ok' ? '#2e9e2e' : '#d9534f';
-                status.textContent = (d.state === 'ok' ? '\u2713 ' : '\u2717 ') + d.message;
+                // Found: just a green tick beside the box. Otherwise a red explanation underneath.
+                $('folderTick').hidden = d.state !== 'ok';
+                status.style.color = '#d9534f';
+                status.textContent = d.state === 'ok' ? '' : '\u2717 ' + d.message;
                 $('downloadFeed').hidden = !(d.state === 'missing' || d.state === 'empty');
             }).catch(() => { if (mine === folderRun) status.textContent = ''; });
         }
