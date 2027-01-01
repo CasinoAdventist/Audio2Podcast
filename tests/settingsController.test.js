@@ -2,10 +2,17 @@ jest.mock('../src/config', () => {
     const state = {feedRepo: '/old', feedBranch: 'main', utcOffset: '+10:00', driveFolderId: 'd',
         google: {clientId: 'cid', clientSecret: 'oldsecret', redirectUri: 'http://localhost:3000/cb', token: {a: 1}},
         github: {username: 'u', token: 'github_pat_oldoldoldoldoldold'}};
-    return {state, get: () => state, update: fn => fn(state), masked: () => ({masked: true})};
+    return {state, get: () => state, update: fn => fn(state), masked: () => ({masked: true}),
+        feedRepoUrl: () => 'https://github.com/u/Podcast', feedFolder: c => c.feedRepo || '/suggested'};
 });
+jest.mock('../src/services/feedDownload', () => ({
+    ...jest.requireActual('../src/services/feedDownload'),
+    needsDownload: jest.fn(() => false),
+    downloadFeed: jest.fn()
+}));
 jest.mock('../src/services/githubLogin', () => ({connectWithToken: jest.fn()}));
 const config = require('../src/config');
+const feedDownload = require('../src/services/feedDownload');
 const {connectWithToken} = require('../src/services/githubLogin');
 const {save} = require('../src/controllers/settingsController');
 
@@ -83,8 +90,28 @@ describe('describeFolder', () => {
     test('blank, missing, empty folder and real feed folder', () => {
         expect(describeFolder('').state).toBe('empty');
         expect(describeFolder(path.join(dir, 'nope')).state).toBe('missing');
+        expect(describeFolder(dir).state).toBe('empty');
+        fs.writeFileSync(path.join(dir, 'other.txt'), 'x');
         expect(describeFolder(dir).state).toBe('nofeed');
+        fs.rmSync(path.join(dir, 'other.txt'));
         fs.writeFileSync(path.join(dir, 'rss_feed.xml'), '<rss/>');
         expect(describeFolder(dir).state).toBe('ok');
     });
+});
+
+test('saving downloads the podcast feed when the folder is missing, and stops with a plain message if that fails', async () => {
+    feedDownload.needsDownload.mockReturnValueOnce(true);
+    feedDownload.downloadFeed.mockResolvedValueOnce({ok: false, reason: 'offline', message: 'GitHub could not be reached.'});
+    let res = await call({feedRepoUrl: 'https://github.com/u/Podcast'});
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ok: false, message: expect.stringContaining('GitHub could not be reached.')}));
+    expect(config.state.feedRepoUrl).toBe('https://github.com/u/Podcast');
+    feedDownload.needsDownload.mockReturnValueOnce(true);
+    feedDownload.downloadFeed.mockResolvedValueOnce({ok: true, message: 'The podcast feed was downloaded.'});
+    res = await call({});
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ok: true}));
+});
+
+test('a bad feed address is refused', async () => {
+    const res = await call({feedRepoUrl: 'not an address'});
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ok: false, message: expect.stringContaining('https://github.com/')}));
 });

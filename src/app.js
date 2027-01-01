@@ -51,4 +51,12 @@ app.get('/settings', (req, res) => {
 // Start the server
 app.listen(PORT, HOST, () => {
     console.log(`Server is running. Open http://localhost:${PORT} in a web browser.`);
+    // First run: if the podcast folder is missing or empty and its address is known, download the feed now.
+    const feedDownload = require('./services/feedDownload');
+    try {
+        if (feedDownload.needsDownload()) {
+            console.log('Downloading the podcast feed for the first time...');
+            feedDownload.downloadFromSettings().then(r => console.log(r.ok ? r.message : `Podcast feed not downloaded: ${r.message}`));
+        }
+    } catch (error) { console.error('Could not check the podcast folder:', error.message); }
 });
