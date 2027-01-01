@@ -12,8 +12,8 @@
         #saveMessage { margin: 10px 0; font-weight: bold; }
         #saveMessage.ok { color: #2e9e2e; }
         #saveMessage.bad { color: #a94442; }
-        #googleForget, #githubForget { background: #d9534f; color: #fff; border-color: #d9534f; }
-        #googleForget:hover, #githubForget:hover { background: #c9302c; border-color: #c9302c; }
+        #googleDisconnect, #githubDisconnect { background: #d9534f; color: #fff; border-color: #d9534f; }
+        #googleDisconnect:hover, #githubDisconnect:hover { background: #c9302c; border-color: #c9302c; }
         .secret-note { color: #555; font-size: 0.9em; }
     </style>
 </head>
@@ -43,7 +43,7 @@
             <legend>Google</legend>
             <p>Status: <span id="googleStatus">checking...</span>
                 <a href="/api/auth/google?force=1" id="googleSignIn" hidden>Connect to Google</a></p>
-            <p class="hint">Fill in the details below and click <b>Save</b> first, then sign in with the Casino Google account.</p>
+            <p class="hint">Fill in the details below and click <b>Save</b> first, then click <b>Connect to Google</b> and sign in with the Casino Google account.</p>
             <label for="googleFile">Load from the file Google gave you (optional)</label>
             <input type="file" id="googleFile" accept=".json,application/json">
             <p class="hint">This fills in the three boxes below from the downloaded client file. Nothing is shown or sent until you click Save.</p>
@@ -53,7 +53,7 @@
             <input type="text" id="clientSecret" class="secret" spellcheck="false">
             <label for="redirectUri">Redirect address</label>
             <input type="text" id="redirectUri" spellcheck="false">
-            <p><button type="button" id="googleForget" class="secondary">Forget Google sign-in</button></p>
+            <p><button type="button" id="googleDisconnect" class="secondary">Disconnect Google</button></p>
         </fieldset>
         <fieldset>
             <legend>GitHub</legend>
@@ -64,7 +64,7 @@
             <input type="text" id="ghToken" class="secret" spellcheck="false">
             <p class="hint"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create a token here</a>. Choose "Only select repositories" &rarr; Podcast, and set <b>Contents</b> to <b>Read and write</b>.</p>
             <p class="hint">When you save a new username or token, it is checked with GitHub first. If GitHub does not accept it, it is not kept.</p>
-            <p><button type="button" id="githubForget" class="secondary">Forget GitHub token</button></p>
+            <p><button type="button" id="githubDisconnect" class="secondary">Disconnect GitHub</button></p>
         </fieldset>
         <button type="submit" id="saveBtn">Save</button>
         <div id="saveMessage" role="status"></div>
@@ -88,7 +88,7 @@
             $('redirectUri').value = s.google.redirectUri;
             $('ghUsername').value = s.github.username;
             $('ghToken').value = s.github.tokenMasked;
-            setStatus($('googleStatus'), s.google.signedIn, 'Signed in', s.google.needsNewSignIn ? 'Sign in again: the app now needs wider Google Drive access' : 'Not signed in');
+            setStatus($('googleStatus'), s.google.signedIn, 'Connected', s.google.needsNewSignIn ? 'Connect again: the app now needs wider Google Drive access' : 'Not connected');
             $('googleSignIn').hidden = s.google.signedIn;
             if (!s.github.hasToken) setStatus($('githubStatus'), false, '', 'No token saved');
             else checkGithub();
@@ -132,8 +132,8 @@
             }
             e.target.value = '';
         });
-        $('googleForget').addEventListener('click', () => { signOut.google = true; $('googleStatus').textContent = 'Will be signed out when you click Save'; });
-        $('githubForget').addEventListener('click', () => { signOut.github = true; githubCheck++; $('ghToken').value = ''; $('githubStatus').textContent = 'Token will be removed when you click Save'; });
+        $('googleDisconnect').addEventListener('click', () => { signOut.google = true; $('googleStatus').textContent = 'Will be disconnected when you click Save'; });
+        $('githubDisconnect').addEventListener('click', () => { signOut.github = true; githubCheck++; $('ghToken').value = ''; $('githubStatus').textContent = 'Will be disconnected when you click Save (the saved token is removed)'; });
 
         $('settingsForm').addEventListener('submit', async e => {
             e.preventDefault();
